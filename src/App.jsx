@@ -190,7 +190,7 @@ function App() {
         {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} records={records} onNew={() => setPage('new')} onOpen={openRecord} onAll={() => setPage('records')}/>}
         {page === 'records' && <Records records={filtered} search={search} setSearch={setSearch} onNew={() => setPage('new')} onOpen={openRecord}/>}
         {page === 'new' && <NewRecord form={form} setForm={setForm} files={files} setFiles={setFiles} onSubmit={createRecord} busy={busy} onCancel={() => setPage('records')}/>}
-        {page === 'detail' && selected && <Detail record={selected} files={attachments} onPreview={previewAttachment} onAddFiles={addHistoryFiles} busy={busy} onBack={() => setPage('records')}/>}
+        {page === 'detail' && selected && <Detail record={selected} files={attachments} onPreview={previewAttachment} onAddFiles={addHistoryFiles} busy={busy} onGenerateCertificate={generateWarrantyCertificate} onBack={() => setPage('records')}/>}
         {page === 'history' && <History records={records} onOpen={openRecord}/>}
       </div>
     </main>
@@ -244,8 +244,78 @@ function NewRecord({form,setForm,files,setFiles,onSubmit,busy,onCancel}) {
 }
 function Field({label,value,onChange,type='text',required=false}) { return <label className="field"><span>{label}{required?' *':''}</span><input type={type} value={value} required={required} onChange={e=>onChange(e.target.value)}/></label>; }
 
-function Detail({record,files,onPreview,onAddFiles,busy,onBack}) {
-  return <><div className="page-heading"><div><button className="back-link" onClick={onBack}>← Warranty records</button><h1>{record.item_name}</h1><p>{record.item_code || 'No item code'} · {record.model || 'No model'} · {record.serial_number || 'No serial number'}</p></div><Status status={record.status} expiry={record.warranty_end_date}/></div>
+
+function escapeCertificateText(value) {
+  return String(value ?? '—').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[char]));
+}
+
+function generateWarrantyCertificate(record) {
+  const popup = window.open('', '_blank', 'width=900,height=750');
+  if (!popup) {
+    window.alert('Please allow pop-ups for this site, then click Generate Certificate again.');
+    return;
+  }
+  const value = (v) => escapeCertificateText(v || '—');
+  const customerLabel = record.warranty_direction === 'techno_sale' ? 'Customer' : 'Supplier';
+  const partyName = record.counterparties?.name || '—';
+  const certificateNo = 'TEC-W-' + String(record.id).slice(0, 8).toUpperCase();
+  const issuedOn = new Date().toLocaleDateString('en-GB');
+  const start = record.warranty_start_date || '—';
+  const expiry = record.warranty_end_date || '—';
+  const direction = record.warranty_direction === 'techno_sale'
+    ? 'PRODUCT SOLD BY TECHNO ENGINEERING SOLUTIONS'
+    : 'PRODUCT PURCHASED BY TECHNO ENGINEERING SOLUTIONS';
+
+  popup.document.open();
+  popup.document.write(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warranty Certificate - $value(record.item_name)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f8;color:#172b45;font-family:Arial,Helvetica,sans-serif}
+.toolbar{max-width:900px;margin:22px auto 12px;display:flex;justify-content:flex-end;gap:10px}
+.toolbar button{border:0;border-radius:8px;padding:12px 18px;background:#1264a3;color:white;font-weight:700;cursor:pointer}
+.sheet{width:min(900px,calc(100% - 32px));min-height:640px;margin:0 auto 30px;background:#fff;padding:54px 62px;border:1px solid #d9e3ee;box-shadow:0 12px 36px #16324d18;position:relative;overflow:hidden}
+.topline{height:8px;background:linear-gradient(90deg,#0b477a,#159bd0);position:absolute;top:0;left:0;right:0}
+.brand{display:flex;align-items:center;gap:14px;border-bottom:1px solid #dce6ef;padding-bottom:22px}
+.mark{width:54px;height:54px;border-radius:13px;background:#0b477a;color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800;letter-spacing:-2px}
+.brand h2{margin:0;font-size:20px;letter-spacing:1.1px;color:#0b477a}.brand p{margin:5px 0 0;color:#61758a;font-size:10px;letter-spacing:1.6px}
+.title{text-align:center;padding:34px 0 22px}.title span{color:#1688bd;font-size:11px;font-weight:700;letter-spacing:3px}.title h1{font-size:32px;letter-spacing:2px;margin:9px 0;color:#12385b}.title p{margin:0;color:#61758a;font-size:12px}
+.certno{display:flex;justify-content:space-between;background:#f2f7fb;padding:13px 16px;border-radius:8px;font-size:12px;margin-bottom:24px}.certno b{color:#0b477a}
+.intro{font-size:14px;line-height:1.7;color:#42566b;margin-bottom:20px}.details{display:grid;grid-template-columns:1fr 1fr;border:1px solid #dce6ef;border-radius:9px;overflow:hidden}.cell{padding:15px 17px;border-bottom:1px solid #e5edf4}.cell:nth-child(odd){border-right:1px solid #e5edf4}.cell small{display:block;color:#71849a;font-size:10px;text-transform:uppercase;letter-spacing:1px;margin-bottom:7px}.cell strong{font-size:14px;color:#1a3550;overflow-wrap:anywhere}.warranty{margin-top:22px;padding:17px 19px;border-left:4px solid #159bd0;background:#f2f8fc;font-size:12px;line-height:1.7;color:#42566b}.warranty b{color:#0b477a}
+.sign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:50px}.signline{width:210px;border-top:1px solid #7f91a4;padding-top:9px;font-size:11px;color:#536a80}.seal{border:2px solid #d4e4ef;border-radius:50%;width:84px;height:84px;display:grid;place-items:center;text-align:center;color:#0b6499;font-size:9px;font-weight:800;line-height:1.4;transform:rotate(-10deg)}
+.footer{border-top:1px solid #dce6ef;margin-top:35px;padding-top:14px;text-align:center;color:#6d8094;font-size:10px;line-height:1.7}
+@media print{body{background:#fff}.toolbar{display:none}.sheet{width:100%;min-height:0;margin:0;border:0;box-shadow:none;padding:42px 48px}.topline{height:7px}@page{size:A4;margin:12mm}}
+@media(max-width:600px){.sheet{padding:36px 22px}.details{grid-template-columns:1fr}.cell:nth-child(odd){border-right:0}.title h1{font-size:25px}.sign{margin-top:34px}}
+</style></head><body>
+<div class="toolbar"><button onclick="window.print()">Print / Save as PDF</button></div>
+<main class="sheet"><div class="topline"></div>
+<header class="brand"><div class="mark">TE</div><div><h2>TECHNO ENGINEERING SOLUTIONS</h2><p>ENGINEERING · AIR SOLUTIONS · INDUSTRIAL PRODUCTS</p></div></header>
+<section class="title"><span>OFFICIAL DOCUMENT</span><h1>WARRANTY CERTIFICATE</h1><p>Thank you for choosing Techno Engineering Solutions.</p></section>
+<div class="certno"><span>Certificate No: <b>$certificateNo</b></span><span>Issue Date: <b>$issuedOn</b></span></div>
+<p class="intro">This certificate confirms the warranty coverage for the product listed below, subject to the applicable warranty terms supplied at the time of purchase.</p>
+<section class="details">
+<div class="cell"><small>$customerLabel / Company</small><strong>$value(partyName)</strong></div>
+<div class="cell"><small>Invoice Number</small><strong>$value(record.invoice_number)</strong></div>
+<div class="cell"><small>Product / Item</small><strong>$value(record.item_name)</strong></div>
+<div class="cell"><small>Item Code</small><strong>$value(record.item_code)</strong></div>
+<div class="cell"><small>Model</small><strong>$value(record.model)</strong></div>
+<div class="cell"><small>Serial Number</small><strong>$value(record.serial_number)</strong></div>
+<div class="cell"><small>Warranty Start Date</small><strong>$value(start)</strong></div>
+<div class="cell"><small>Warranty Expiry Date</small><strong>$value(expiry)</strong></div>
+<div class="cell"><small>Warranty Period</small><strong>$value(record.warranty_months) Months</strong></div>
+<div class="cell"><small>Record Type</small><strong>$direction</strong></div>
+</section>
+<div class="warranty"><b>Warranty validity:</b> This certificate is generated from the warranty record maintained in the Techno Warranty Management system. Please retain this certificate together with the original invoice. Any applicable exclusions and warranty conditions remain subject to the original sales or supply agreement.</div>
+<div class="sign"><div class="signline">Authorized Signature<br><b>Techno Engineering Solutions</b></div><div class="seal">TECHNO<br>WARRANTY<br>VERIFIED</div></div>
+<footer class="footer"><b>Head Office and Factory:</b> No. 69/03, Kimbulwilawatta Road, Pahala Dompe, Kaduwela<br><b>Branch:</b> No. 85, Mahavidyalaya Mawatha, Colombo 13<br>WhatsApp: 076 024 6475 · Hotline: 011 352 2616 / 011 253 6959</footer>
+</main></body></html>`);
+  popup.document.close();
+}
+
+function Detail({record,files,onPreview,onAddFiles,busy,onGenerateCertificate,onBack}) {
+  return <><div className="page-heading"><div><button className="back-link" onClick={onBack}>← Warranty records</button><h1>{record.item_name}</h1><p>{record.item_code || 'No item code'} · {record.model || 'No model'} · {record.serial_number || 'No serial number'}</p></div><div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}><Status status={record.status} expiry={record.warranty_end_date}/><button className="btn primary small" onClick={() => onGenerateCertificate(record)}><FileText size={15}/> Generate Certificate</button></div></div>
     <div className="detail-grid"><section className="panel detail-card"><h3>Warranty information</h3><Info label="Direction" value={record.warranty_direction==='techno_sale'?'Techno sale to customer':'Techno purchase from supplier'}/><Info label="Invoice number" value={record.invoice_number}/><Info label="Invoice date" value={record.invoice_date}/><Info label="Warranty start" value={record.warranty_start_date}/><Info label="Duration" value={record.warranty_months+' months'}/><Info label="Warranty expiry" value={record.warranty_end_date}/><Info label="Notes" value={record.notes}/></section>
     <section className="panel detail-card"><div className="panel-head"><div><h3>Document history</h3><p>All previous uploads remain available.</p></div><label className="btn primary small"><Plus size={15}/> Add files<input hidden type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" onChange={onAddFiles} disabled={busy}/></label></div>{files.length===0?<div className="empty compact"><FileText size={25}/><span>No documents uploaded yet.</span></div>:<div className="file-list">{files.map(f=><div className="file-row" key={f.id}><div className="file-icon">{f.mime_type==='application/pdf'?<FileText/>:<FileImage/>}</div><div className="file-info"><b>{f.file_name}</b><small>{new Date(f.uploaded_at).toLocaleString()} · {(f.file_size_bytes/1024/1024).toFixed(2)} MB</small></div><button className="icon-btn" title="Preview / open" onClick={()=>onPreview(f)}><ArrowDownToLine size={17}/></button></div>)}</div>}</section></div>
   </>;
