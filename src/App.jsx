@@ -271,7 +271,7 @@ function generateWarrantyCertificate(record) {
   popup.document.open();
   popup.document.write(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Warranty Certificate - $value(record.item_name)</title>
+<title>Warranty Certificate - ${value(record.item_name)}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eef3f8;color:#172b45;font-family:Arial,Helvetica,sans-serif}
 .toolbar{max-width:900px;margin:22px auto 12px;display:flex;justify-content:flex-end;gap:10px}
@@ -293,19 +293,19 @@ function generateWarrantyCertificate(record) {
 <main class="sheet"><div class="topline"></div>
 <header class="brand"><div class="mark">TE</div><div><h2>TECHNO ENGINEERING SOLUTIONS</h2><p>ENGINEERING · AIR SOLUTIONS · INDUSTRIAL PRODUCTS</p></div></header>
 <section class="title"><span>OFFICIAL DOCUMENT</span><h1>WARRANTY CERTIFICATE</h1><p>Thank you for choosing Techno Engineering Solutions.</p></section>
-<div class="certno"><span>Certificate No: <b>$certificateNo</b></span><span>Issue Date: <b>$issuedOn</b></span></div>
+<div class="certno"><span>Certificate No: <b>${certificateNo}</b></span><span>Issue Date: <b>${issuedOn}</b></span></div>
 <p class="intro">This certificate confirms the warranty coverage for the product listed below, subject to the applicable warranty terms supplied at the time of purchase.</p>
 <section class="details">
-<div class="cell"><small>$customerLabel / Company</small><strong>$value(partyName)</strong></div>
-<div class="cell"><small>Invoice Number</small><strong>$value(record.invoice_number)</strong></div>
-<div class="cell"><small>Product / Item</small><strong>$value(record.item_name)</strong></div>
-<div class="cell"><small>Item Code</small><strong>$value(record.item_code)</strong></div>
-<div class="cell"><small>Model</small><strong>$value(record.model)</strong></div>
-<div class="cell"><small>Serial Number</small><strong>$value(record.serial_number)</strong></div>
-<div class="cell"><small>Warranty Start Date</small><strong>$value(start)</strong></div>
-<div class="cell"><small>Warranty Expiry Date</small><strong>$value(expiry)</strong></div>
-<div class="cell"><small>Warranty Period</small><strong>$value(record.warranty_months) Months</strong></div>
-<div class="cell"><small>Record Type</small><strong>$direction</strong></div>
+<div class="cell"><small>${customerLabel} / Company</small><strong>${value(partyName)}</strong></div>
+<div class="cell"><small>Invoice Number</small><strong>${value(record.invoice_number)}</strong></div>
+<div class="cell"><small>Product / Item</small><strong>${value(record.item_name)}</strong></div>
+<div class="cell"><small>Item Code</small><strong>${value(record.item_code)}</strong></div>
+<div class="cell"><small>Model</small><strong>${value(record.model)}</strong></div>
+<div class="cell"><small>Serial Number</small><strong>${value(record.serial_number)}</strong></div>
+<div class="cell"><small>Warranty Start Date</small><strong>${value(start)}</strong></div>
+<div class="cell"><small>Warranty Expiry Date</small><strong>${value(expiry)}</strong></div>
+<div class="cell"><small>Warranty Period</small><strong>${value(record.warranty_months)} Months</strong></div>
+<div class="cell"><small>Record Type</small><strong>${direction}</strong></div>
 </section>
 <div class="warranty"><b>Warranty validity:</b> This certificate is generated from the warranty record maintained in the Techno Warranty Management system. Please retain this certificate together with the original invoice. Any applicable exclusions and warranty conditions remain subject to the original sales or supply agreement.</div>
 <div class="sign"><div class="signline">Authorized Signature<br><b>Techno Engineering Solutions</b></div><div class="seal">TECHNO<br>WARRANTY<br>VERIFIED</div></div>
