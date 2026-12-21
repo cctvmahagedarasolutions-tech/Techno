@@ -25,7 +25,6 @@ function App() {
   const [loginError, setLoginError] = useState('');
   const [page, setPage] = useState('dashboard');
   const [records, setRecords] = useState([]);
-  const [claims, setClaims] = useState([]);
   const [attachments, setAttachments] = useState([]);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
@@ -61,12 +60,9 @@ function App() {
   }, [admin]);
 
   async function loadData() {
-    const [r, c] = await Promise.all([
-      supabase.from('warranty_records').select('*, counterparties(name, party_type)').order('created_at', { ascending: false }),
-      supabase.from('warranty_claims').select('id, claim_status, warranty_record_id')
-    ]);
-    if (r.error) setNotice(r.error.message); else setRecords(r.data || []);
-    if (!c.error) setClaims(c.data || []);
+    const { data, error } = await supabase.from('warranty_records')
+      .select('*, counterparties(name, party_type)').order('created_at', { ascending: false });
+    if (error) setNotice(error.message); else setRecords(data || []);
   }
 
   async function login(e) {
@@ -166,7 +162,6 @@ function App() {
     const days = Math.ceil((new Date(r.warranty_end_date) - new Date(today)) / 86400000);
     return r.status === 'active' && days >= 0 && days <= 30;
   }).length;
-  const openClaims = claims.filter(c => ['open', 'submitted', 'under_review'].includes(c.claim_status)).length;
 
   if (!isSupabaseConfigured) return <SetupScreen />;
   if (authLoading) return <div className="loading-screen"><div className="spinner" />Checking secure access…</div>;
@@ -183,7 +178,6 @@ function App() {
       <nav>
         <NavItem icon={<LayoutDashboard/>} label="Dashboard" active={page === 'dashboard'} onClick={() => {setPage('dashboard');setMobileNav(false)}}/>
         <NavItem icon={<ClipboardList/>} label="Warranty Records" active={page === 'records'} onClick={() => {setPage('records');setMobileNav(false)}} count={records.length}/>
-        <NavItem icon={<AlertTriangle/>} label="Claims" active={page === 'claims'} onClick={() => {setPage('claims');setMobileNav(false)}} count={openClaims}/>
         <NavItem icon={<Archive/>} label="Document History" active={page === 'history'} onClick={() => {setPage('history');setMobileNav(false)}}/>
       </nav>
       <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={17}/><span>Private admin workspace</span></div><button className="logout" onClick={logout}><LogOut size={17}/> Sign out</button></div>
@@ -193,31 +187,35 @@ function App() {
       <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(true)}><Menu/></button><div className="crumb">Techno <ChevronRight size={14}/> <b>{page === 'detail' ? 'Warranty details' : pageLabel(page)}</b></div><div className="top-actions"><span className="admin-pill"><span/> Admin</span><div className="avatar">A</div></div></header>
       <div className="content">
         {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={16}/></button></div>}
-        {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} claims={openClaims} records={records} onNew={() => setPage('new')} onOpen={openRecord} onAll={() => setPage('records')}/>}
+        {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} records={records} onNew={() => setPage('new')} onOpen={openRecord} onAll={() => setPage('records')}/>}
         {page === 'records' && <Records records={filtered} search={search} setSearch={setSearch} onNew={() => setPage('new')} onOpen={openRecord}/>}
         {page === 'new' && <NewRecord form={form} setForm={setForm} files={files} setFiles={setFiles} onSubmit={createRecord} busy={busy} onCancel={() => setPage('records')}/>}
         {page === 'detail' && selected && <Detail record={selected} files={attachments} onPreview={previewAttachment} onAddFiles={addHistoryFiles} busy={busy} onBack={() => setPage('records')}/>}
         {page === 'history' && <History records={records} onOpen={openRecord}/>}
-        {page === 'claims' && <Claims claims={claims} records={records}/>}
       </div>
     </main>
   </div>;
 }
 
-function pageLabel(p) { return ({dashboard:'Dashboard',records:'Warranty records',new:'New warranty record',history:'Document history',claims:'Claims'})[p] || p; }
+function pageLabel(p) { return ({dashboard:'Dashboard',records:'Warranty records',new:'New warranty record',history:'Document history'})[p] || p; }
 function NavItem({icon,label,active,onClick,count}) { return <button className={'nav-item '+(active?'active':'')} onClick={onClick}>{icon}<span>{label}</span>{count > 0 && <i>{count}</i>}</button>; }
 
 function Login({email,setEmail,password,setPassword,onSubmit,error,busy}) {
-  return <div className="login-page"><div className="login-art"><div className="login-brand"><div className="brand-mark"><Building2/></div><b>TECHNO ENGINEERING SOLUTIONS</b></div><div className="login-message"><span>CONTROL. TRACK. PROTECT.</span><h1>Warranty records,<br/>made simple.</h1><p>One secure place to manage products, invoices, warranty periods and claims.</p></div><div className="login-foot">PRIVATE ADMIN PORTAL · SRI LANKA</div></div><div className="login-panel"><form onSubmit={onSubmit} className="login-card"><div className="login-icon"><ShieldCheck/></div><span className="eyebrow">WELCOME BACK</span><h2>Admin sign in</h2><p>Sign in with your authorized administrator account.</p><label>Email address</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="admin@company.com" required/><label>Password</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password" required/>{error && <div className="form-error">{error}</div>}<button className="btn primary full" disabled={busy}>{busy?'Signing in…':'Sign in securely'}</button><small>Access is restricted to approved Techno administrators.</small></form></div></div>;
+  return <div className="login-page"><div className="login-art"><div className="login-brand"><div className="brand-mark"><Building2/></div><b>TECHNO ENGINEERING SOLUTIONS</b></div><div className="login-message"><span>CONTROL. TRACK. PROTECT.</span><h1>Warranty records,<br/>made simple.</h1><p>One secure place to manage products, invoices, warranty periods and supporting documents.</p></div><div className="login-foot">PRIVATE ADMIN PORTAL · SRI LANKA</div></div><div className="login-panel"><form onSubmit={onSubmit} className="login-card"><div className="login-icon"><ShieldCheck/></div><span className="eyebrow">WELCOME BACK</span><h2>Admin sign in</h2><p>Sign in with your authorized administrator account.</p><label>Email address</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="admin@company.com" required/><label>Password</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password" required/>{error && <div className="form-error">{error}</div>}<button className="btn primary full" disabled={busy}>{busy?'Signing in…':'Sign in securely'}</button><small>Access is restricted to approved Techno administrators.</small></form></div></div>;
 }
 
 function SetupScreen() { return <div className="setup-screen"><div className="login-icon"><Building2/></div><h2>Connect your Supabase project</h2><p>Add the Supabase URL and publishable key to your Cloudflare Pages environment variables.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code><small>Never add a service-role or secret key to frontend variables.</small></div>; }
 
-function Dashboard({active,expired,expiring,claims,records,onNew,onOpen,onAll}) {
-  return <><div className="page-heading"><div><span className="eyebrow">OVERVIEW</span><h1>Warranty dashboard</h1><p>Monitor warranty coverage and supplier claims across Techno.</p></div><button className="btn primary" onClick={onNew}><Plus size={17}/> Add warranty</button></div>
-    <div className="stats-grid"><Stat icon={<ShieldCheck/>} label="Active warranties" value={active} tone="blue"/><Stat icon={<CalendarDays/>} label="Expiring in 30 days" value={expiring} tone="amber"/><Stat icon={<AlertTriangle/>} label="Expired warranties" value={expired} tone="red"/><Stat icon={<Activity/>} label="Open claims" value={claims} tone="violet"/></div>
+function Dashboard({active,expired,expiring,records,onNew,onOpen,onAll}) {
+  const upcoming = records.filter(r => {
+    const days = Math.ceil((new Date(r.warranty_end_date) - new Date(today)) / 86400000);
+    return r.warranty_end_date && r.status === 'active' && days >= 0 && days <= 30;
+  }).sort((a,b) => a.warranty_end_date.localeCompare(b.warranty_end_date));
+  return <><div className="page-heading"><div><span className="eyebrow">OVERVIEW</span><h1>Warranty dashboard</h1><p>Monitor active, expiring and expired warranties across Techno.</p></div><button className="btn primary" onClick={onNew}><Plus size={17}/> Add warranty</button></div>
+    <div className="stats-grid"><Stat icon={<ShieldCheck/>} label="Active warranties" value={active} tone="blue"/><Stat icon={<CalendarDays/>} label="Expiring in 30 days" value={expiring} tone="amber"/><Stat icon={<AlertTriangle/>} label="Expired warranties" value={expired} tone="red"/></div>
+    <section className="panel"><div className="panel-head"><div><h3>Warranty expiry alerts</h3><p>Active warranties due to expire within the next 30 days</p></div><span className="result-count">{upcoming.length} alerts</span></div>{upcoming.length ? <div className="table-wrap"><table><thead><tr><th>ITEM</th><th>CUSTOMER / SUPPLIER</th><th>EXPIRY DATE</th><th>STATUS</th><th></th></tr></thead><tbody>{upcoming.map(r=><tr key={r.id} onClick={()=>onOpen(r)}><td><b>{r.item_name}</b><small>{r.item_code || 'No item code'} {r.serial_number ? ' · '+r.serial_number : ''}</small></td><td>{r.counterparties?.name || '—'}</td><td>{r.warranty_end_date}</td><td><Status status={r.status} expiry={r.warranty_end_date}/></td><td><ChevronRight size={17}/></td></tr>)}</tbody></table></div> : <div className="empty compact"><Bell size={25}/><b>No upcoming expiry alerts</b><span>There are no active warranties expiring in the next 30 days.</span></div>}</section>
     <section className="panel"><div className="panel-head"><div><h3>Recently added warranties</h3><p>Latest records across sales and purchases</p></div><button className="text-btn" onClick={onAll}>View all <ChevronRight size={15}/></button></div><RecordTable records={records.slice(0,6)} onOpen={onOpen}/></section>
-    <div className="tip-strip"><div><Bell size={19}/></div><p><b>Stay ahead of expiry dates.</b> Review warranties expiring within 30 days and prepare renewal or supplier claims early.</p></div>
+    <div className="tip-strip"><div><Bell size={19}/></div><p><b>Stay ahead of expiry dates.</b> The dashboard highlights active warranties approaching expiry so you can follow up in time.</p></div>
   </>;
 }
 function Stat({icon,label,value,tone}) { return <div className="stat-card"><div className={'stat-icon '+tone}>{icon}</div><div><span>{label}</span><strong>{value}</strong></div></div>; }
@@ -254,6 +252,4 @@ function Detail({record,files,onPreview,onAddFiles,busy,onBack}) {
 }
 function Info({label,value}) { return <div className="info-row"><span>{label}</span><b>{value || '—'}</b></div>; }
 function History({records,onOpen}) { return <><div className="page-heading"><div><span className="eyebrow">FILES</span><h1>Document history</h1><p>Open a warranty record to view all of its saved PDFs and images.</p></div></div><section className="panel"><div className="history-list">{records.map(r=><button className="history-record" key={r.id} onClick={()=>onOpen(r)}><div className="file-icon"><FileText/></div><span><b>{r.item_name}</b><small>{r.invoice_number || 'No invoice'} · {r.item_code || 'No item code'}</small></span><ChevronRight/></button>)}</div>{!records.length&&<div className="empty">No warranty records found.</div>}</section></>; }
-function Claims({claims,records}) { return <><div className="page-heading"><div><span className="eyebrow">AFTER-SALES</span><h1>Warranty claims</h1><p>Track supplier and manufacturer claims linked to warranty records.</p></div></div><section className="panel"><div className="empty"><ClipboardList size={30}/><b>{claims.length ? claims.length+' claims in the system' : 'No claims recorded yet'}</b><span>Claim creation and status updates will be enabled in the next build step.</span></div></section></>; }
-
 export default App;
