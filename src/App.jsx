@@ -360,7 +360,6 @@ function generateWarrantyCertificate(record) {
 <p class="intro">This certificate confirms the warranty coverage for the product listed below, subject to the applicable warranty terms supplied at the time of purchase.</p>
 <section class="details">
 <div class="cell"><small>${customerLabel} / Company</small><strong>${value(partyName)}</strong></div>
-<div class="cell"><small>Invoice Number</small><strong>${value(record.invoice_number)}</strong></div>
 <div class="cell"><small>Product / Item</small><strong>${value(record.item_name)}</strong></div>
 <div class="cell"><small>Item Code</small><strong>${value(record.item_code)}</strong></div>
 <div class="cell"><small>Model</small><strong>${value(record.model)}</strong></div>
@@ -396,5 +395,5 @@ function Detail({record,files,onPreview,onAddFiles,busy,onGenerateCertificate,on
   </>;
 }
 function Info({label,value}) { return <div className="info-row"><span>{label}</span><b>{value || '—'}</b></div>; }
-function History({records,onOpen}) { return <><div className="page-heading"><div><span className="eyebrow">FILES</span><h1>Document history</h1><p>Open a warranty record to view all of its saved PDFs and images.</p></div></div><section className="panel"><div className="history-list">{records.map(r=><button className="history-record" key={r.id} onClick={()=>onOpen(r)}><div className="file-icon"><FileText/></div><span><b>{r.item_name}</b><small>{r.invoice_number || 'No invoice'} · {r.item_code || 'No item code'}</small></span><ChevronRight/></button>)}</div>{!records.length&&<div className="empty">No warranty records found.</div>}</section></>; }
+function History({records,onOpen}) { return <><div className="page-heading"><div><span className="eyebrow">FILES</span><h1>Document history</h1><p>Open a warranty record to view all of its saved PDFs and images.</p></div></div><section className="panel"><div className="history-list">{records.map(r=><button className="history-record" key={r.id} onClick={()=>onOpen(r)}><div className="file-icon"><FileText/></div><span><b>{r.item_name}</b><small>{r.item_code || 'No item code'}</small></span><ChevronRight/></button>)}</div>{!records.length&&<div className="empty">No warranty records found.</div>}</section></>; }
 export default App;
