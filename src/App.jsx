@@ -317,9 +317,29 @@ function generateWarrantyCertificate(record) {
 }
 
 function Detail({record,files,onPreview,onAddFiles,busy,onGenerateCertificate,onBack}) {
+  const groups = [
+    { key: 'warranty_invoice', title: 'Warranty Invoice' },
+    { key: 'normal_invoice', title: 'Normal Invoice' },
+    { key: 'other', title: 'Other Supporting Documents' }
+  ];
+  const groupedFiles = {
+    warranty_invoice: files.filter(f => f.category === 'warranty_invoice'),
+    normal_invoice: files.filter(f => f.category === 'normal_invoice'),
+    other: files.filter(f => !['warranty_invoice', 'normal_invoice'].includes(f.category))
+  };
   return <><div className="page-heading"><div><button className="back-link" onClick={onBack}>← Warranty records</button><h1>{record.item_name}</h1><p>{record.item_code || 'No item code'} · {record.model || 'No model'} · {record.serial_number || 'No serial number'}</p></div><div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}><Status status={record.status} expiry={record.warranty_end_date}/><button className="btn primary small" onClick={() => onGenerateCertificate(record)}><FileText size={15}/> Generate Certificate</button></div></div>
     <div className="detail-grid"><section className="panel detail-card"><h3>Warranty information</h3><Info label="Direction" value={record.warranty_direction==='techno_sale'?'Techno sale to customer':'Techno purchase from supplier'}/><Info label="Invoice number" value={record.invoice_number}/><Info label="Invoice date" value={record.invoice_date}/><Info label="Warranty start" value={record.warranty_start_date}/><Info label="Duration" value={record.warranty_months+' months'}/><Info label="Warranty expiry" value={record.warranty_end_date}/><Info label="Notes" value={record.notes}/></section>
-    <section className="panel detail-card"><div className="panel-head"><div><h3>Document history</h3><p>All previous uploads remain available.</p></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><select aria-label="Document type" id="history-upload-category" defaultValue="normal_invoice" className="field"><option value="warranty_invoice">Warranty Invoice</option><option value="normal_invoice">Normal Invoice</option><option value="other">Other Document</option></select><label className="btn primary small"><Plus size={15}/> Add files<input hidden type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>{e.target.dataset.category=document.getElementById('history-upload-category').value;onAddFiles(e)}} disabled={busy}/></label></div></div>{files.length===0?<div className="empty compact"><FileText size={25}/><span>No documents uploaded yet.</span></div>:<div className="file-list">{files.map(f=><div className="file-row" key={f.id}><div className="file-icon">{f.mime_type==='application/pdf'?<FileText/>:<FileImage/>}</div><div className="file-info"><b>{f.file_name}</b><small>{({warranty_invoice:'Warranty Invoice',normal_invoice:'Normal Invoice',other:'Other Document',product_photo:'Product Photo'})[f.category] || f.category || 'Document'} · {new Date(f.uploaded_at).toLocaleString()} · {(f.file_size_bytes/1024/1024).toFixed(2)} MB</small></div><button className="icon-btn" title="Preview / open" onClick={()=>onPreview(f)}><ArrowDownToLine size={17}/></button></div>)}</div>}</section></div>
+    <section className="panel detail-card"><div className="panel-head"><div><h3>Document history</h3><p>Invoices and supporting files are kept in separate sections.</p></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><select aria-label="Document type" id="history-upload-category" defaultValue="normal_invoice" className="field"><option value="warranty_invoice">Warranty Invoice</option><option value="normal_invoice">Normal Invoice</option><option value="other">Other Document</option></select><label className="btn primary small"><Plus size={15}/> Add files<input hidden type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>{e.target.dataset.category=document.getElementById('history-upload-category').value;onAddFiles(e)}} disabled={busy}/></label></div></div>
+      {groups.map(group => <div key={group.key} style={{marginTop:18}}>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',paddingBottom:9,borderBottom:'1px solid #e5edf4',marginBottom:8}}>
+          <h4 style={{margin:0,fontSize:14,color:'#173653'}}>{group.title}</h4>
+          <span className="result-count">{groupedFiles[group.key].length} files</span>
+        </div>
+        {groupedFiles[group.key].length === 0
+          ? <p className="helper" style={{margin:'8px 0 12px'}}>No {group.title.toLowerCase()} uploaded.</p>
+          : <div className="file-list">{groupedFiles[group.key].map(f=><div className="file-row" key={f.id}><div className="file-icon">{f.mime_type==='application/pdf'?<FileText/>:<FileImage/>}</div><div className="file-info"><b>{f.file_name}</b><small>{new Date(f.uploaded_at).toLocaleString()} · {(f.file_size_bytes/1024/1024).toFixed(2)} MB</small></div><button className="icon-btn" title="Preview / open" onClick={()=>onPreview(f)}><ArrowDownToLine size={17}/></button></div>)}</div>}
+      </div>)}
+    </section></div>
   </>;
 }
 function Info({label,value}) { return <div className="info-row"><span>{label}</span><b>{value || '—'}</b></div>; }
