@@ -379,9 +379,9 @@ function generateWarrantyCertificate(record) {
 
 function Detail({record,files,onPreview,onAddFiles,busy,onGenerateCertificate,onBack}) {
   const groups = [
-    { key: 'warranty_invoice', title: 'Warranty Invoice' },
-    { key: 'normal_invoice', title: 'Normal Invoice' },
-    { key: 'other', title: 'Other Supporting Documents' }
+    { key: 'other', title: 'Warranty Bill / Supporting Documents' },
+    { key: 'warranty_invoice', title: 'Legacy Linked Warranty Invoice Files' },
+    { key: 'normal_invoice', title: 'Legacy Linked Normal Invoice Files' }
   ];
   const groupedFiles = {
     warranty_invoice: files.filter(f => f.category === 'warranty_invoice'),
