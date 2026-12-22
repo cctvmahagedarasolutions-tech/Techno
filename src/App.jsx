@@ -190,7 +190,7 @@ function App() {
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
     if (!q) return records;
-    return records.filter(r => [r.item_name, r.item_code, r.model, r.serial_number, r.invoice_number, r.counterparties?.name]
+    return records.filter(r => [r.item_name, r.item_code, r.model, r.serial_number, r.counterparties?.name]
       .some(v => String(v || '').toLowerCase().includes(q)));
   }, [records, search]);
 
@@ -289,7 +289,7 @@ function Records({records,search,setSearch,onNew,onOpen}) {
 
 function RecordTable({records,onOpen}) {
   if (!records.length) return <div className="empty"><Package size={30}/><b>No warranty records yet</b><span>Add a product sale or purchase to get started.</span></div>;
-  return <div className="table-wrap"><table><thead><tr><th>ITEM / MODEL</th><th>TYPE</th><th>INVOICE</th><th>WARRANTY EXPIRY</th><th>STATUS</th><th></th></tr></thead><tbody>{records.map(r=><tr key={r.id} onClick={()=>onOpen(r)}><td><b>{r.item_name}</b><small>{r.item_code || 'No item code'} {r.serial_number ? ' · '+r.serial_number : ''}</small></td><td><span className="type-tag">{r.warranty_direction==='techno_sale'?'Customer sale':'Supplier purchase'}</span></td><td>{r.invoice_number || '—'}<small>{r.invoice_date || '—'}</small></td><td>{r.warranty_end_date || '—'}</td><td><Status status={r.status} expiry={r.warranty_end_date}/></td><td><ChevronRight size={17}/></td></tr>)}</tbody></table></div>;
+  return <div className="table-wrap"><table><thead><tr><th>ITEM / MODEL</th><th>TYPE</th><th>WARRANTY EXPIRY</th><th>STATUS</th><th></th></tr></thead><tbody>{records.map(r=><tr key={r.id} onClick={()=>onOpen(r)}><td><b>{r.item_name}</b><small>{r.item_code || 'No item code'} {r.serial_number ? ' · '+r.serial_number : ''}</small></td><td><span className="type-tag">{r.warranty_direction==='techno_sale'?'Customer sale':'Supplier purchase'}</span></td><td>{r.warranty_end_date || '—'}</td><td><Status status={r.status} expiry={r.warranty_end_date}/></td><td><ChevronRight size={17}/></td></tr>)}</tbody></table></div>;
 }
 function Status({status,expiry}) { const expired = status==='expired' || (expiry && expiry < today); const days = expiry ? Math.ceil((new Date(expiry)-new Date(today))/86400000) : 9999; return <span className={'status '+(expired?'expired':days<=30?'soon':'active')}>{expired?'Expired':days<=30?'Expiring soon':'Active'}</span>; }
 
@@ -378,18 +378,10 @@ function generateWarrantyCertificate(record) {
 }
 
 function Detail({record,files,onPreview,onAddFiles,busy,onGenerateCertificate,onBack}) {
-  const groups = [
-    { key: 'other', title: 'Warranty Bill / Supporting Documents' },
-    { key: 'warranty_invoice', title: 'Legacy Linked Warranty Invoice Files' },
-    { key: 'normal_invoice', title: 'Legacy Linked Normal Invoice Files' }
-  ];
-  const groupedFiles = {
-    warranty_invoice: files.filter(f => f.category === 'warranty_invoice'),
-    normal_invoice: files.filter(f => f.category === 'normal_invoice'),
-    other: files.filter(f => !['warranty_invoice', 'normal_invoice'].includes(f.category))
-  };
+  const groups = [{ key: 'other', title: 'Warranty Bill / Supporting Documents' }];
+  const groupedFiles = { other: files.filter(f => !['warranty_invoice', 'normal_invoice'].includes(f.category)) };
   return <><div className="page-heading"><div><button className="back-link" onClick={onBack}>← Warranty records</button><h1>{record.item_name}</h1><p>{record.item_code || 'No item code'} · {record.model || 'No model'} · {record.serial_number || 'No serial number'}</p></div><div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}><Status status={record.status} expiry={record.warranty_end_date}/><button className="btn primary small" onClick={() => onGenerateCertificate(record)}><FileText size={15}/> Generate Certificate</button></div></div>
-    <div className="detail-grid"><section className="panel detail-card"><h3>Warranty information</h3><Info label="Direction" value={record.warranty_direction==='techno_sale'?'Techno sale to customer':'Techno purchase from supplier'}/><Info label="Invoice number" value={record.invoice_number}/><Info label="Invoice date" value={record.invoice_date}/><Info label="Warranty start" value={record.warranty_start_date}/><Info label="Duration" value={record.warranty_months+' months'}/><Info label="Warranty expiry" value={record.warranty_end_date}/><Info label="Notes" value={record.notes}/></section>
+    <div className="detail-grid"><section className="panel detail-card"><h3>Warranty information</h3><Info label="Direction" value={record.warranty_direction==='techno_sale'?'Techno sale to customer':'Techno purchase from supplier'}/><Info label="Warranty start" value={record.warranty_start_date}/><Info label="Duration" value={record.warranty_months+' months'}/><Info label="Warranty expiry" value={record.warranty_end_date}/><Info label="Notes" value={record.notes}/></section>
     <section className="panel detail-card"><div className="panel-head"><div><h3>Document history</h3><p>Invoices and supporting files are kept in separate sections.</p></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><select aria-label="Document type" id="history-upload-category" defaultValue="other" className="field"><option value="other">Warranty Bill / Supporting Document</option></select><label className="btn primary small"><Plus size={15}/> Add files<input hidden type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>{e.target.dataset.category=document.getElementById('history-upload-category').value;onAddFiles(e)}} disabled={busy}/></label></div></div>
       {groups.map(group => <div key={group.key} style={{marginTop:18}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',paddingBottom:9,borderBottom:'1px solid #e5edf4',marginBottom:8}}>
