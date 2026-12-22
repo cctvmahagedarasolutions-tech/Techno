@@ -27,6 +27,8 @@ function App() {
   const [records, setRecords] = useState([]);
   const [attachments, setAttachments] = useState([]);
   const [invoiceFiles, setInvoiceFiles] = useState([]);
+  const [invoiceForm, setInvoiceForm] = useState({ invoice_number: '', invoice_date: today, party_type: 'customer', party_name: '', amount: '', notes: '' });
+  const [invoiceFile, setInvoiceFile] = useState(null);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState(emptyRecord);
@@ -71,9 +73,32 @@ function App() {
   }
 
   async function loadInvoiceFiles() {
-    const { data, error } = await supabase.from('document_attachments').select('*')
-      .in('category', ['warranty_invoice', 'normal_invoice']).order('uploaded_at', { ascending: false });
+    const { data, error } = await supabase.from('invoice_records').select('*').order('created_at', { ascending: false });
     if (error) setNotice(error.message); else setInvoiceFiles(data || []);
+  }
+
+  async function createInvoice(e) {
+    e.preventDefault(); setBusy(true); setNotice('');
+    try {
+      if (!invoiceFile) throw new Error('Please select the invoice PDF or image.');
+      if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(invoiceFile.type)) throw new Error('Only PDF, JPG, PNG and WebP files are supported.');
+      if (invoiceFile.size > 20 * 1024 * 1024) throw new Error('The file must be 20 MB or smaller.');
+      const { data: row, error } = await supabase.from('invoice_records').insert({
+        invoice_number: invoiceForm.invoice_number.trim(), invoice_date: invoiceForm.invoice_date,
+        party_type: invoiceForm.party_type, party_name: invoiceForm.party_name.trim(),
+        amount: Number(invoiceForm.amount), notes: invoiceForm.notes || null, uploaded_by: session.user.id
+      }).select().single();
+      if (error) throw error;
+      const safeName = invoiceFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = 'invoice-records/' + row.id + '/' + crypto.randomUUID() + '-' + safeName;
+      const { error: storageError } = await supabase.storage.from('warranty-documents').upload(path, invoiceFile, { upsert: false, contentType: invoiceFile.type });
+      if (storageError) throw storageError;
+      const { error: updateError } = await supabase.from('invoice_records').update({ file_name: invoiceFile.name, storage_path: path, mime_type: invoiceFile.type, file_size_bytes: invoiceFile.size }).eq('id', row.id);
+      if (updateError) throw updateError;
+      setInvoiceForm({ invoice_number: '', invoice_date: today, party_type: 'customer', party_name: '', amount: '', notes: '' });
+      setInvoiceFile(null); await loadInvoiceFiles(); setPage('invoices'); setNotice('Invoice saved successfully.');
+    } catch (err) { setNotice(err.message || 'Could not save invoice.'); }
+    finally { setBusy(false); }
   }
 
   async function login(e) {
@@ -100,8 +125,8 @@ function App() {
         warranty_direction: form.warranty_direction,
         item_name: form.item_name, item_code: form.item_code || null,
         model: form.model || null, serial_number: form.serial_number || null,
-        counterparty_id: partyId, invoice_number: form.invoice_number || null,
-        invoice_date: form.invoice_date || null, warranty_start_date: form.warranty_start_date,
+        counterparty_id: partyId, invoice_number: null,
+        invoice_date: null, warranty_start_date: form.warranty_start_date,
         warranty_months: Number(form.warranty_months), notes: form.notes || null
       }).select().single();
       if (error) throw error;
@@ -201,9 +226,10 @@ function App() {
       <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(true)}><Menu/></button><div className="crumb">Techno <ChevronRight size={14}/> <b>{page === 'detail' ? 'Warranty details' : pageLabel(page)}</b></div><div className="top-actions"><span className="admin-pill"><span/> Admin</span><div className="avatar">A</div></div></header>
       <div className="content">
         {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={16}/></button></div>}
-        {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} records={records} onNew={() => setPage('new')} onOpen={openRecord} onAll={() => setPage('records')} onInvoices={() => setPage('invoices')}/>}
+        {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} records={records} invoiceFiles={invoiceFiles} onNew={() => setPage('new')} onOpen={openRecord} onAll={() => setPage('records')} onInvoices={() => setPage('new-invoice')}/>}
         {page === 'records' && <Records records={filtered} search={search} setSearch={setSearch} onNew={() => setPage('new')} onOpen={openRecord}/>}
-        {page === 'invoices' && <InvoiceRecords files={invoiceFiles} records={records} onPreview={previewAttachment} onOpenRecord={openRecord}/>}
+        {page === 'invoices' && <InvoiceRecords invoices={invoiceFiles} onPreview={previewAttachment} onAdd={() => setPage('new-invoice')}/>}
+        {page === 'new-invoice' && <NewInvoice form={invoiceForm} setForm={setInvoiceForm} file={invoiceFile} setFile={setInvoiceFile} onSubmit={createInvoice} busy={busy} onCancel={() => setPage('invoices')}/>}
         {page === 'new' && <NewRecord form={form} setForm={setForm} files={files} setFiles={setFiles} onSubmit={createRecord} busy={busy} onCancel={() => setPage('records')}/>}
         {page === 'detail' && selected && <Detail record={selected} files={attachments} onPreview={previewAttachment} onAddFiles={addHistoryFiles} busy={busy} onGenerateCertificate={generateWarrantyCertificate} onBack={() => setPage('records')}/>}
         {page === 'history' && <History records={records} onOpen={openRecord}/>}
@@ -212,7 +238,7 @@ function App() {
   </div>;
 }
 
-function pageLabel(p) { return ({dashboard:'Dashboard',records:'Warranty records',invoices:'Invoice records',new:'New warranty record',history:'Document history'})[p] || p; }
+function pageLabel(p) { return ({dashboard:'Dashboard',records:'Warranty records',invoices:'Invoice records',new:'New warranty bill', 'new-invoice':'Add invoice',history:'Document history'})[p] || p; }
 function NavItem({icon,label,active,onClick,count}) { return <button className={'nav-item '+(active?'active':'')} onClick={onClick}>{icon}<span>{label}</span>{count > 0 && <i>{count}</i>}</button>; }
 
 function Login({email,setEmail,password,setPassword,onSubmit,error,busy}) {
@@ -221,14 +247,14 @@ function Login({email,setEmail,password,setPassword,onSubmit,error,busy}) {
 
 function SetupScreen() { return <div className="setup-screen"><div className="login-icon"><Building2/></div><h2>Connect your Supabase project</h2><p>Add the Supabase URL and publishable key to your Cloudflare Pages environment variables.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code><small>Never add a service-role or secret key to frontend variables.</small></div>; }
 
-function Dashboard({active,expired,expiring,records,onNew,onOpen,onAll,onInvoices}) {
+function Dashboard({active,expired,expiring,records,onNew,onOpen,onAll,onInvoices,invoiceFiles}) {
   const upcoming = records.filter(r => {
     const days = Math.ceil((new Date(r.warranty_end_date) - new Date(today)) / 86400000);
     return r.warranty_end_date && r.status === 'active' && days >= 0 && days <= 30;
   }).sort((a,b) => a.warranty_end_date.localeCompare(b.warranty_end_date));
-  return <><div className="page-heading"><div><span className="eyebrow">OVERVIEW</span><h1>Warranty dashboard</h1><p>Monitor active, expiring and expired warranties across Techno.</p></div><button className="btn primary" onClick={onNew}><Plus size={17}/> Add warranty</button></div>
+  return <><div className="page-heading"><div><span className="eyebrow">OVERVIEW</span><h1>Warranty dashboard</h1><p>Manage Warranty Bills and Invoices separately.</p></div><div style={{display:'flex',gap:10,flexWrap:'wrap'}}><button className="btn secondary" onClick={onNew}><Plus size={17}/> Add Warranty Bill</button><button className="btn primary" onClick={onInvoices}><Plus size={17}/> Add Invoice</button></div></div>
     <div className="stats-grid"><Stat icon={<ShieldCheck/>} label="Active warranties" value={active} tone="blue"/><Stat icon={<CalendarDays/>} label="Expiring in 30 days" value={expiring} tone="amber"/><Stat icon={<AlertTriangle/>} label="Expired warranties" value={expired} tone="red"/></div>
-    <div className="stats-grid"><button className="stat-card" onClick={onAll} style={{textAlign:"left",cursor:"pointer",border:"1px solid #dce6ef"}}><div className="stat-icon blue"><ShieldCheck/></div><div><span>Warranty Records</span><strong>{records.length}</strong></div><ChevronRight style={{marginLeft:"auto"}}/></button><button className="stat-card" onClick={onInvoices} style={{textAlign:"left",cursor:"pointer",border:"1px solid #dce6ef"}}><div className="stat-icon amber"><FileText/></div><div><span>Invoice Records</span><strong>View invoices</strong></div><ChevronRight style={{marginLeft:"auto"}}/></button></div>
+    <div className="stats-grid"><button className="stat-card" onClick={onAll} style={{textAlign:"left",cursor:"pointer",border:"1px solid #dce6ef"}}><div className="stat-icon blue"><ShieldCheck/></div><div><span>Warranty Records</span><strong>{records.length}</strong><small>Warranty Bills only</small></div><ChevronRight style={{marginLeft:"auto"}}/></button><button className="stat-card" onClick={onInvoices} style={{textAlign:"left",cursor:"pointer",border:"1px solid #dce6ef"}}><div className="stat-icon amber"><FileText/></div><div><span>Invoice Records</span><strong>{invoiceFiles.length}</strong><small>Independent invoices</small></div><ChevronRight style={{marginLeft:"auto"}}/></button></div>
     <section className="panel"><div className="panel-head"><div><h3>Warranty expiry alerts</h3><p>Active warranties due to expire within the next 30 days</p></div><span className="result-count">{upcoming.length} alerts</span></div>{upcoming.length ? <div className="table-wrap"><table><thead><tr><th>ITEM</th><th>CUSTOMER / SUPPLIER</th><th>EXPIRY DATE</th><th>STATUS</th><th></th></tr></thead><tbody>{upcoming.map(r=><tr key={r.id} onClick={()=>onOpen(r)}><td><b>{r.item_name}</b><small>{r.item_code || 'No item code'} {r.serial_number ? ' · '+r.serial_number : ''}</small></td><td>{r.counterparties?.name || '—'}</td><td>{r.warranty_end_date}</td><td><Status status={r.status} expiry={r.warranty_end_date}/></td><td><ChevronRight size={17}/></td></tr>)}</tbody></table></div> : <div className="empty compact"><Bell size={25}/><b>No upcoming expiry alerts</b><span>There are no active warranties expiring in the next 30 days.</span></div>}</section>
     <section className="panel"><div className="panel-head"><div><h3>Recently added warranties</h3><p>Latest records across sales and purchases</p></div><button className="text-btn" onClick={onAll}>View all <ChevronRight size={15}/></button></div><RecordTable records={records.slice(0,6)} onOpen={onOpen}/></section>
     <div className="tip-strip"><div><Bell size={19}/></div><p><b>Stay ahead of expiry dates.</b> The dashboard highlights active warranties approaching expiry so you can follow up in time.</p></div>
@@ -237,32 +263,28 @@ function Dashboard({active,expired,expiring,records,onNew,onOpen,onAll,onInvoice
 function Stat({icon,label,value,tone}) { return <div className="stat-card"><div className={'stat-icon '+tone}>{icon}</div><div><span>{label}</span><strong>{value}</strong></div></div>; }
 
 
-function InvoiceRecords({files,records,onPreview,onOpenRecord}) {
-  const warrantyInvoices = files.filter(f => f.category === 'warranty_invoice');
-  const normalInvoices = files.filter(f => f.category === 'normal_invoice');
-  function renderGroup(title, list) {
-    return <section className="panel" style={{marginBottom:18}}>
-      <div className="panel-head"><div><h3>{title}</h3><p>Invoices saved under existing warranty records.</p></div><span className="result-count">{list.length} files</span></div>
-      {!list.length ? <div className="empty compact"><FileText size={25}/><span>No {title.toLowerCase()} uploaded yet.</span></div> :
-        <div className="file-list">{list.map(file => {
-          const record = records.find(r => r.id === file.warranty_record_id);
-          return <div className="file-row" key={file.id}>
-            <div className="file-icon">{file.mime_type === 'application/pdf' ? <FileText/> : <FileImage/>}</div>
-            <div className="file-info"><b>{file.file_name}</b><small>{record?.item_name || 'Warranty record'} · {record?.invoice_number || 'No invoice number'} · {record?.counterparties?.name || 'No customer / supplier'} · {new Date(file.uploaded_at).toLocaleString()}</small></div>
-            <button className="icon-btn" title="Preview invoice" onClick={() => onPreview(file)}><ArrowDownToLine size={17}/></button>
-            {record && <button className="text-btn" onClick={() => onOpenRecord(record)}>Open record</button>}
-          </div>;
-        })}</div>}
-    </section>;
-  }
-  return <><div className="page-heading"><div><span className="eyebrow">INVOICE LIBRARY</span><h1>Invoice Records</h1><p>View Warranty Invoices and Normal Invoices separately.</p></div></div>
-    {renderGroup('Warranty Invoices', warrantyInvoices)}
-    {renderGroup('Normal Invoices', normalInvoices)}
+function InvoiceRecords({invoices,onPreview,onAdd}) {
+  return <><div className="page-heading"><div><span className="eyebrow">INVOICE REGISTER</span><h1>Invoice Records</h1><p>Invoices are saved independently from Warranty Bills.</p></div><button className="btn primary" onClick={onAdd}><Plus size={17}/> Add Invoice</button></div>
+    <section className="panel"><div className="panel-head"><div><h3>All invoices</h3><p>Customer and supplier invoices</p></div><span className="result-count">{invoices.length} records</span></div>
+    {!invoices.length ? <div className="empty"><FileText size={30}/><b>No invoices yet</b><span>Add a normal invoice separately from Warranty Bills.</span></div> :
+    <div className="table-wrap"><table><thead><tr><th>INVOICE NO.</th><th>DATE</th><th>CUSTOMER / SUPPLIER</th><th>AMOUNT (LKR)</th><th>DOCUMENT</th><th></th></tr></thead><tbody>{invoices.map(inv=><tr key={inv.id}><td><b>{inv.invoice_number}</b></td><td>{inv.invoice_date}</td><td><b>{inv.party_name}</b><small>{inv.party_type === 'supplier' ? 'Supplier' : 'Customer'}</small></td><td>{Number(inv.amount).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>{inv.file_name || '—'}</td><td><button className="icon-btn" title="Preview invoice" onClick={()=>onPreview(inv)} disabled={!inv.storage_path}><ArrowDownToLine size={17}/></button></td></tr>)}</tbody></table></div>}</section>
+  </>;
+}
+
+function NewInvoice({form,setForm,file,setFile,onSubmit,busy,onCancel}) {
+  const change=(key,value)=>setForm(old=>({...old,[key]:value}));
+  return <><div className="page-heading"><div><span className="eyebrow">NEW INVOICE</span><h1>Add Invoice</h1><p>This invoice is stored separately from Warranty Bills.</p></div><button className="btn secondary" onClick={onCancel}>Cancel</button></div>
+    <form className="panel form-panel" onSubmit={onSubmit}>
+      <div className="form-section"><h3>Invoice details</h3><div className="form-grid"><Field label="Invoice number" required value={form.invoice_number} onChange={v=>change('invoice_number',v)}/><Field label="Invoice date" type="date" required value={form.invoice_date} onChange={v=>change('invoice_date',v)}/><label className="field"><span>Invoice party type</span><select value={form.party_type} onChange={e=>change('party_type',e.target.value)}><option value="customer">Customer</option><option value="supplier">Supplier</option></select></label><Field label="Customer / supplier name" required value={form.party_name} onChange={v=>change('party_name',v)}/><Field label="Amount (LKR)" type="number" required value={form.amount} onChange={v=>change('amount',v)}/></div></div>
+      <div className="form-section"><h3>Invoice document</h3><label className="upload-box"><Upload size={22}/><b>{file ? file.name : 'Upload Invoice PDF / Image'}</b><span>PDF, JPG, PNG or WebP · max 20 MB</span><input type="file" accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0] || null)} required={!file}/></label></div>
+      <div className="form-section"><label className="field"><span>Notes</span><textarea rows="3" value={form.notes} onChange={e=>change('notes',e.target.value)} placeholder="Additional invoice details…"/></label></div>
+      <div className="form-actions"><button type="button" className="btn secondary" onClick={onCancel}>Cancel</button><button className="btn primary" disabled={busy}><CheckCircle2 size={17}/>{busy?'Saving…':'Save Invoice'}</button></div>
+    </form>
   </>;
 }
 
 function Records({records,search,setSearch,onNew,onOpen}) {
-  return <><div className="page-heading"><div><span className="eyebrow">REGISTER</span><h1>Warranty records</h1><p>Search and manage customer sales and supplier purchases.</p></div><button className="btn primary" onClick={onNew}><Plus size={17}/> Add warranty</button></div><div className="toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search invoice, serial, item code, customer…"/></div><span className="result-count">{records.length} records</span></div><section className="panel"><RecordTable records={records} onOpen={onOpen}/></section></>;
+  return <><div className="page-heading"><div><span className="eyebrow">REGISTER</span><h1>Warranty records</h1><p>Search and manage customer sales and supplier purchases.</p></div><button className="btn primary" onClick={onNew}><Plus size={17}/> Add Warranty Bill</button></div><div className="toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search invoice, serial, item code, customer…"/></div><span className="result-count">{records.length} records</span></div><section className="panel"><RecordTable records={records} onOpen={onOpen}/></section></>;
 }
 
 function RecordTable({records,onOpen}) {
@@ -276,9 +298,9 @@ function NewRecord({form,setForm,files,setFiles,onSubmit,busy,onCancel}) {
   return <><div className="page-heading"><div><span className="eyebrow">NEW ENTRY</span><h1>Register warranty</h1><p>Capture warranty information for a Techno sale or supplier purchase.</p></div><button className="btn secondary" onClick={onCancel}>Cancel</button></div><form className="panel form-panel" onSubmit={onSubmit}>
     <h3>Warranty direction</h3><div className="choice-row"><label className={form.warranty_direction==='techno_sale'?'selected':''}><input type="radio" checked={form.warranty_direction==='techno_sale'} onChange={()=>change('warranty_direction','techno_sale')}/> Techno product sold to customer</label><label className={form.warranty_direction==='techno_purchase'?'selected':''}><input type="radio" checked={form.warranty_direction==='techno_purchase'} onChange={()=>change('warranty_direction','techno_purchase')}/> Item purchased by Techno</label></div>
     <div className="form-section"><h3>Product information</h3><div className="form-grid"><Field label="Product / item name" required value={form.item_name} onChange={v=>change('item_name',v)}/><Field label="Item code" value={form.item_code} onChange={v=>change('item_code',v)}/><Field label="Model" value={form.model} onChange={v=>change('model',v)}/><Field label="Serial number" value={form.serial_number} onChange={v=>change('serial_number',v)}/></div></div>
-    <div className="form-section"><h3>{form.warranty_direction==='techno_sale'?'Customer details':'Supplier / manufacturer details'}</h3><div className="form-grid"><Field label="Customer / supplier name" value={form.counterparty_name} onChange={v=>change('counterparty_name',v)}/><label className="field"><span>Party type</span><select value={form.counterparty_type} onChange={e=>change('counterparty_type',e.target.value)}><option value="customer">Customer</option><option value="supplier">Supplier</option><option value="manufacturer">Manufacturer</option></select></label><Field label="Invoice number" value={form.invoice_number} onChange={v=>change('invoice_number',v)}/><Field label="Invoice date" type="date" value={form.invoice_date} onChange={v=>change('invoice_date',v)}/></div></div>
+    <div className="form-section"><h3>{form.warranty_direction==='techno_sale'?'Customer details':'Supplier / manufacturer details'}</h3><div className="form-grid"><Field label="Customer / supplier name" value={form.counterparty_name} onChange={v=>change('counterparty_name',v)}/><label className="field"><span>Party type</span><select value={form.counterparty_type} onChange={e=>change('counterparty_type',e.target.value)}><option value="customer">Customer</option><option value="supplier">Supplier</option><option value="manufacturer">Manufacturer</option></select></label></div></div>
     <div className="form-section"><h3>Warranty period</h3><div className="form-grid"><Field label="Warranty start date" type="date" required value={form.warranty_start_date} onChange={v=>change('warranty_start_date',v)}/><Field label="Warranty duration (months)" type="number" required value={form.warranty_months} onChange={v=>change('warranty_months',v)}/></div><p className="helper">Expiry date is calculated automatically from the start date and duration.</p></div>
-    <div className="form-section"><h3>Invoices and supporting documents</h3><p className="helper">Upload both invoices separately under the same warranty record.</p><div className="form-grid"><label className="upload-box"><Upload size={22}/><b>Warranty Invoice</b><span>Choose PDF or image · max 20 MB each</span><input type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>setFiles(old=>[...old,...Array.from(e.target.files||[]).map(file=>({file,category:'warranty_invoice'}))])}/></label><label className="upload-box"><Upload size={22}/><b>Normal Invoice</b><span>Choose PDF or image · max 20 MB each</span><input type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>setFiles(old=>[...old,...Array.from(e.target.files||[]).map(file=>({file,category:'normal_invoice'}))])}/></label><label className="upload-box"><Upload size={22}/><b>Other Supporting Documents</b><span>Choose PDF or image · max 20 MB each</span><input type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>setFiles(old=>[...old,...Array.from(e.target.files||[]).map(file=>({file,category:'other'}))])}/></label></div>{files.length>0&&<div className="selected-files">{files.map((entry,i)=><span key={i}><FileText size={15}/>{entry.file.name} — {entry.category.replace('_',' ')}</span>)}</div>}</div>
+    <div className="form-section"><h3>Warranty Bill document</h3><p className="helper">Upload the Warranty Bill here. Normal invoices must be added separately from the Invoice Records page.</p><div className="form-grid"><label className="upload-box"><Upload size={22}/><b>Warranty Bill PDF / Image</b><span>Choose PDF or image · max 20 MB each</span><input type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>setFiles(old=>[...old,...Array.from(e.target.files||[]).map(file=>({file,category:'other'}))])}/></label></div>{files.length>0&&<div className="selected-files">{files.map((entry,i)=><span key={i}><FileText size={15}/>{entry.file.name} — Warranty Bill</span>)}</div>}</div>
     <div className="form-section"><label className="field"><span>Notes</span><textarea rows="3" value={form.notes} onChange={e=>change('notes',e.target.value)} placeholder="Additional warranty details…"/></label></div>
     <div className="form-actions"><button type="button" className="btn secondary" onClick={onCancel}>Cancel</button><button className="btn primary" disabled={busy}><CheckCircle2 size={17}/>{busy?'Saving…':'Save warranty record'}</button></div>
   </form></>;
