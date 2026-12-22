@@ -26,6 +26,7 @@ function App() {
   const [page, setPage] = useState('dashboard');
   const [records, setRecords] = useState([]);
   const [attachments, setAttachments] = useState([]);
+  const [invoiceFiles, setInvoiceFiles] = useState([]);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState(emptyRecord);
@@ -59,10 +60,20 @@ function App() {
     if (admin) loadData();
   }, [admin]);
 
+  useEffect(() => {
+    if (admin && page === 'invoices') loadInvoiceFiles();
+  }, [admin, page]);
+
   async function loadData() {
     const { data, error } = await supabase.from('warranty_records')
       .select('*, counterparties(name, party_type)').order('created_at', { ascending: false });
     if (error) setNotice(error.message); else setRecords(data || []);
+  }
+
+  async function loadInvoiceFiles() {
+    const { data, error } = await supabase.from('document_attachments').select('*')
+      .in('category', ['warranty_invoice', 'normal_invoice']).order('uploaded_at', { ascending: false });
+    if (error) setNotice(error.message); else setInvoiceFiles(data || []);
   }
 
   async function login(e) {
@@ -180,6 +191,7 @@ function App() {
       <nav>
         <NavItem icon={<LayoutDashboard/>} label="Dashboard" active={page === 'dashboard'} onClick={() => {setPage('dashboard');setMobileNav(false)}}/>
         <NavItem icon={<ClipboardList/>} label="Warranty Records" active={page === 'records'} onClick={() => {setPage('records');setMobileNav(false)}} count={records.length}/>
+        <NavItem icon={<FileText/>} label="Invoice Records" active={page === 'invoices'} onClick={() => {setPage('invoices');setMobileNav(false)}} count={invoiceFiles.length}/>
         <NavItem icon={<Archive/>} label="Document History" active={page === 'history'} onClick={() => {setPage('history');setMobileNav(false)}}/>
       </nav>
       <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={17}/><span>Private admin workspace</span></div><button className="logout" onClick={logout}><LogOut size={17}/> Sign out</button></div>
@@ -189,8 +201,9 @@ function App() {
       <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(true)}><Menu/></button><div className="crumb">Techno <ChevronRight size={14}/> <b>{page === 'detail' ? 'Warranty details' : pageLabel(page)}</b></div><div className="top-actions"><span className="admin-pill"><span/> Admin</span><div className="avatar">A</div></div></header>
       <div className="content">
         {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={16}/></button></div>}
-        {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} records={records} onNew={() => setPage('new')} onOpen={openRecord} onAll={() => setPage('records')}/>}
+        {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} records={records} onNew={() => setPage('new')} onOpen={openRecord} onAll={() => setPage('records')} onInvoices={() => setPage('invoices')}/>}
         {page === 'records' && <Records records={filtered} search={search} setSearch={setSearch} onNew={() => setPage('new')} onOpen={openRecord}/>}
+        {page === 'invoices' && <InvoiceRecords files={invoiceFiles} records={records} onPreview={previewAttachment} onOpenRecord={openRecord}/>}
         {page === 'new' && <NewRecord form={form} setForm={setForm} files={files} setFiles={setFiles} onSubmit={createRecord} busy={busy} onCancel={() => setPage('records')}/>}
         {page === 'detail' && selected && <Detail record={selected} files={attachments} onPreview={previewAttachment} onAddFiles={addHistoryFiles} busy={busy} onGenerateCertificate={generateWarrantyCertificate} onBack={() => setPage('records')}/>}
         {page === 'history' && <History records={records} onOpen={openRecord}/>}
@@ -199,7 +212,7 @@ function App() {
   </div>;
 }
 
-function pageLabel(p) { return ({dashboard:'Dashboard',records:'Warranty records',new:'New warranty record',history:'Document history'})[p] || p; }
+function pageLabel(p) { return ({dashboard:'Dashboard',records:'Warranty records',invoices:'Invoice records',new:'New warranty record',history:'Document history'})[p] || p; }
 function NavItem({icon,label,active,onClick,count}) { return <button className={'nav-item '+(active?'active':'')} onClick={onClick}>{icon}<span>{label}</span>{count > 0 && <i>{count}</i>}</button>; }
 
 function Login({email,setEmail,password,setPassword,onSubmit,error,busy}) {
@@ -208,19 +221,45 @@ function Login({email,setEmail,password,setPassword,onSubmit,error,busy}) {
 
 function SetupScreen() { return <div className="setup-screen"><div className="login-icon"><Building2/></div><h2>Connect your Supabase project</h2><p>Add the Supabase URL and publishable key to your Cloudflare Pages environment variables.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code><small>Never add a service-role or secret key to frontend variables.</small></div>; }
 
-function Dashboard({active,expired,expiring,records,onNew,onOpen,onAll}) {
+function Dashboard({active,expired,expiring,records,onNew,onOpen,onAll,onInvoices}) {
   const upcoming = records.filter(r => {
     const days = Math.ceil((new Date(r.warranty_end_date) - new Date(today)) / 86400000);
     return r.warranty_end_date && r.status === 'active' && days >= 0 && days <= 30;
   }).sort((a,b) => a.warranty_end_date.localeCompare(b.warranty_end_date));
   return <><div className="page-heading"><div><span className="eyebrow">OVERVIEW</span><h1>Warranty dashboard</h1><p>Monitor active, expiring and expired warranties across Techno.</p></div><button className="btn primary" onClick={onNew}><Plus size={17}/> Add warranty</button></div>
     <div className="stats-grid"><Stat icon={<ShieldCheck/>} label="Active warranties" value={active} tone="blue"/><Stat icon={<CalendarDays/>} label="Expiring in 30 days" value={expiring} tone="amber"/><Stat icon={<AlertTriangle/>} label="Expired warranties" value={expired} tone="red"/></div>
+    <div className="stats-grid"><button className="stat-card" onClick={onAll} style={{textAlign:"left",cursor:"pointer",border:"1px solid #dce6ef"}}><div className="stat-icon blue"><ShieldCheck/></div><div><span>Warranty Records</span><strong>{records.length}</strong></div><ChevronRight style={{marginLeft:"auto"}}/></button><button className="stat-card" onClick={onInvoices} style={{textAlign:"left",cursor:"pointer",border:"1px solid #dce6ef"}}><div className="stat-icon amber"><FileText/></div><div><span>Invoice Records</span><strong>View invoices</strong></div><ChevronRight style={{marginLeft:"auto"}}/></button></div>
     <section className="panel"><div className="panel-head"><div><h3>Warranty expiry alerts</h3><p>Active warranties due to expire within the next 30 days</p></div><span className="result-count">{upcoming.length} alerts</span></div>{upcoming.length ? <div className="table-wrap"><table><thead><tr><th>ITEM</th><th>CUSTOMER / SUPPLIER</th><th>EXPIRY DATE</th><th>STATUS</th><th></th></tr></thead><tbody>{upcoming.map(r=><tr key={r.id} onClick={()=>onOpen(r)}><td><b>{r.item_name}</b><small>{r.item_code || 'No item code'} {r.serial_number ? ' · '+r.serial_number : ''}</small></td><td>{r.counterparties?.name || '—'}</td><td>{r.warranty_end_date}</td><td><Status status={r.status} expiry={r.warranty_end_date}/></td><td><ChevronRight size={17}/></td></tr>)}</tbody></table></div> : <div className="empty compact"><Bell size={25}/><b>No upcoming expiry alerts</b><span>There are no active warranties expiring in the next 30 days.</span></div>}</section>
     <section className="panel"><div className="panel-head"><div><h3>Recently added warranties</h3><p>Latest records across sales and purchases</p></div><button className="text-btn" onClick={onAll}>View all <ChevronRight size={15}/></button></div><RecordTable records={records.slice(0,6)} onOpen={onOpen}/></section>
     <div className="tip-strip"><div><Bell size={19}/></div><p><b>Stay ahead of expiry dates.</b> The dashboard highlights active warranties approaching expiry so you can follow up in time.</p></div>
   </>;
 }
 function Stat({icon,label,value,tone}) { return <div className="stat-card"><div className={'stat-icon '+tone}>{icon}</div><div><span>{label}</span><strong>{value}</strong></div></div>; }
+
+
+function InvoiceRecords({files,records,onPreview,onOpenRecord}) {
+  const warrantyInvoices = files.filter(f => f.category === 'warranty_invoice');
+  const normalInvoices = files.filter(f => f.category === 'normal_invoice');
+  function renderGroup(title, list) {
+    return <section className="panel" style={{marginBottom:18}}>
+      <div className="panel-head"><div><h3>{title}</h3><p>Invoices saved under existing warranty records.</p></div><span className="result-count">{list.length} files</span></div>
+      {!list.length ? <div className="empty compact"><FileText size={25}/><span>No {title.toLowerCase()} uploaded yet.</span></div> :
+        <div className="file-list">{list.map(file => {
+          const record = records.find(r => r.id === file.warranty_record_id);
+          return <div className="file-row" key={file.id}>
+            <div className="file-icon">{file.mime_type === 'application/pdf' ? <FileText/> : <FileImage/>}</div>
+            <div className="file-info"><b>{file.file_name}</b><small>{record?.item_name || 'Warranty record'} · {record?.invoice_number || 'No invoice number'} · {record?.counterparties?.name || 'No customer / supplier'} · {new Date(file.uploaded_at).toLocaleString()}</small></div>
+            <button className="icon-btn" title="Preview invoice" onClick={() => onPreview(file)}><ArrowDownToLine size={17}/></button>
+            {record && <button className="text-btn" onClick={() => onOpenRecord(record)}>Open record</button>}
+          </div>;
+        })}</div>}
+    </section>;
+  }
+  return <><div className="page-heading"><div><span className="eyebrow">INVOICE LIBRARY</span><h1>Invoice Records</h1><p>View Warranty Invoices and Normal Invoices separately.</p></div></div>
+    {renderGroup('Warranty Invoices', warrantyInvoices)}
+    {renderGroup('Normal Invoices', normalInvoices)}
+  </>;
+}
 
 function Records({records,search,setSearch,onNew,onOpen}) {
   return <><div className="page-heading"><div><span className="eyebrow">REGISTER</span><h1>Warranty records</h1><p>Search and manage customer sales and supplier purchases.</p></div><button className="btn primary" onClick={onNew}><Plus size={17}/> Add warranty</button></div><div className="toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search invoice, serial, item code, customer…"/></div><span className="result-count">{records.length} records</span></div><section className="panel"><RecordTable records={records} onOpen={onOpen}/></section></>;
