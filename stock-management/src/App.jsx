@@ -277,7 +277,7 @@ function App() {
 }
 
 function Stat({icon:Icon,label,value,tone}) { return <div className="stat-card"><div className={`stat-icon ${tone}`}><Icon size={20}/></div><div><small>{label}</small><strong>{value}</strong></div></div>; }
-function Status({status}) { const map={pending:["Pending","amber"],approved:["Approved","green"],rejected:["Rejected","red"],completed:["Completed","blue"]};const [label,tone]=map[status]||map.pending;return <span className={`status-pill ${tone}`}>{status==="pending"?<Clock3 size={13}/>:status==="rejected"?<XCircle size={13}/>:<CheckCircle2 size={13}/ >}{label}</span>; }
+function Status({status}) { const map={pending:["Pending","amber"],approved:["Approved","green"],rejected:["Rejected","red"],completed:["Completed","blue"]};const [label,tone]=map[status]||map.pending;return <span className={`status-pill ${tone}`}>{status==="pending"?<Clock3 size={13}/>:status==="rejected"?<XCircle size={13}/>:<CheckCircle2 size={13}/>}{label}</span>; }
 
 function RequestTable({requests,admin,onStatus}) {
   const [expanded,setExpanded]=useState({});
