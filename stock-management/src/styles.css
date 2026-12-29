@@ -3,3 +3,12 @@
 @media(max-width:1150px){.product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.page-content{padding:28px 25px}.topbar{padding:0 25px}}
 @media(max-width:800px){.sidebar{transform:translateX(-100%);transition:.25s}.sidebar.open{transform:translateX(0)}.mobile-overlay{display:block;position:fixed;inset:0;background:#071c3280;z-index:15}.main-area{margin-left:0}.menu-btn{display:inline-flex}.topbar{padding:0 17px;height:60px}.page-content{padding:24px 17px 45px}.crumb{font-size:9px}.topbar-right>span:not(.live-dot){display:none}.page-heading{align-items:flex-start}.page-heading h1{font-size:25px}.page-heading .primary-btn{font-size:10px;padding:10px}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.product-image{height:125px}.product-info{padding:10px}.two-col{grid-template-columns:1fr}.login-shell{grid-template-columns:1fr}.login-visual{display:none}.login-panel{min-height:100vh;padding:25px}.mobile-brand{display:flex;align-items:center;gap:10px;margin-bottom:18px;color:#173d61;font:800 14px Manrope}.mobile-brand .brand-mark{background:#0b4d80;color:white}.login-card{max-width:390px}.catalog-toolbar{flex-wrap:wrap}.search-box{max-width:none;flex-basis:100%}.result-count{margin-left:auto}.stat-grid{gap:10px}.stat-card{padding:13px}.stat-card strong{font-size:21px}}
 @media(max-width:430px){.page-heading{gap:8px}.page-heading .primary-btn{padding:9px}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.product-image{height:105px}.product-info h3{font-size:11px}.qty-control label{font-size:9px}.qty-control button{width:23px}.qty-control input{width:30px}.form-two{grid-template-columns:1fr}.stat-card{gap:9px;padding:11px}.stat-icon{width:35px;height:35px}.stat-card small{font-size:9px}.stat-card strong{font-size:19px}.topbar-right{gap:5px}.request-composer{padding:15px}}
+
+
+/* Checkbox-only employee product selection; Admin enters required quantities */
+.select-product{display:flex;align-items:center;gap:9px;margin-top:14px;font-weight:700;color:#174ea6;cursor:pointer}
+.select-product input{width:19px;height:19px;accent-color:#1769d2;cursor:pointer}
+.admin-quantity{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-quantity label{font-size:12px;color:#64748b;font-weight:700}
+.admin-quantity input{width:82px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px}
+.admin-quantity .outline-btn{padding:7px 10px}
