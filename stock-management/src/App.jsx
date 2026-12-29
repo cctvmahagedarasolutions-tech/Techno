@@ -162,27 +162,38 @@ function App() {
     if (error) notify(error.message); else { notify("Product removed."); await loadData(); }
   }
 
-  function changeQty(id, value) {
-    const qty = Math.max(0, Math.min(9999, Number(value) || 0));
-    setCart(prev => { const next = { ...prev }; if (!qty) delete next[id]; else next[id] = qty; return next; });
+  function toggleProduct(id) {
+    setCart(prev => {
+      const next = { ...prev };
+      if (next[id]) delete next[id];
+      else next[id] = true;
+      return next;
+    });
   }
 
   async function submitRequest() {
-    const lines = Object.entries(cart).filter(([,qty]) => qty > 0);
+    const lines = Object.keys(cart);
     if (!lines.length) return notify("Select at least one product.");
     setBusy(true);
     try {
       const { data: request, error } = await supabase.from("item_requests").insert({ employee_id:profile.id, note:note.trim() || null }).select().single();
       if (error) throw error;
-      const lineData = lines.map(([id,quantity]) => {
+      const lineData = lines.map(id => {
         const p = products.find(x => x.id === id);
-        return { request_id:request.id, product_id:id, product_name:p.name, product_code:p.code, quantity };
+        return { request_id:request.id, product_id:id, product_name:p.name, product_code:p.code, quantity:1 };
       });
       const { error: lineError } = await supabase.from("item_request_lines").insert(lineData);
       if (lineError) throw lineError;
       setCart({}); setNote(""); notify("Your item request has been sent to Admin."); await loadData();
     } catch (err) { notify(err.message || "Request could not be sent."); }
     setBusy(false);
+  }
+
+  async function updateLineQuantity(line, quantity) {
+    const qty = Math.max(1, Math.min(99999, Number(quantity) || 1));
+    const { error } = await supabase.from("item_request_lines").update({ quantity:qty }).eq("id", line.id);
+    if (error) notify(error.message);
+    else { notify("Required quantity saved."); await loadData(); }
   }
 
   async function updateRequestStatus(request, status) {
@@ -229,7 +240,7 @@ function App() {
   ] : [["catalog","Product catalogue",Package],["myrequests","My requests",ClipboardList]];
 
   const pendingCount = requests.filter(r => r.status === "pending").length;
-  const totalItems = Object.values(cart).reduce((a,b)=>a+b,0);
+  const totalItems = Object.keys(cart).length;
 
   return (
     <div className="app-shell">
@@ -251,20 +262,20 @@ function App() {
               <Stat icon={Clock3} label="Pending review" value={pendingCount} tone="amber"/>
               <Stat icon={Users} label="Employees" value={employees.length} tone="green"/>
             </div>
-            <div className="content-card"><div className="card-heading"><div><h3>Recent requests</h3><p>Latest item requests submitted by employees</p></div><button className="text-btn" onClick={()=>setTab("requests")}>View all <span>→</span></button></div><RequestTable requests={requests.slice(0,6)} admin onStatus={updateRequestStatus}/></div>
+            <div className="content-card"><div className="card-heading"><div><h3>Recent requests</h3><p>Latest item requests submitted by employees</p></div><button className="text-btn" onClick={()=>setTab("requests")}>View all <span>→</span></button></div><RequestTable requests={requests.slice(0,6)} admin onStatus={updateRequestStatus} onQuantity={updateLineQuantity}/></div>
           </section>}
 
           {(tab==="products" || tab==="catalog") && <section>
             <div className="page-heading"><div><span className="eyebrow blue">{isAdmin?"PRODUCT MANAGEMENT":"REQUEST ITEMS"}</span><h1>{isAdmin?"Products":"Product catalogue"}</h1><p>{isAdmin?"Add and maintain the products available to employees.":"Choose the items you need and send a request to Admin."}</p></div>{isAdmin&&<button className="primary-btn" onClick={()=>openNewProduct()}><Plus size={17}/> Add product</button>}</div>
             <div className="catalog-toolbar"><div className="search-box"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search product name or code..." /></div><select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}><option value="all">All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select><span className="result-count">{filteredProducts.length} products</span></div>
-            <div className="product-grid">{filteredProducts.map(p=><article className="product-card" key={p.id}><div className="product-image">{images[p.image_path]?<img src={images[p.image_path]} alt={p.name}/>:<div className="image-placeholder"><Package size={34}/><span>Product image</span></div>}{isAdmin&&<span className="product-code">{p.code}</span>}</div><div className="product-info"><span className="category-tag">{p.category||"GENERAL"}</span><h3>{p.name}</h3>{p.description&&<p>{p.description}</p>}{isAdmin?<div className="product-actions"><button className="outline-btn" onClick={()=>openNewProduct(p)}><Pencil size={14}/> Edit</button><button className="danger-icon" onClick={()=>deleteProduct(p)} title="Remove"><Trash2 size={16}/></button></div>:<div className="qty-control"><label>Quantity</label><div><button onClick={()=>changeQty(p.id,(cart[p.id]||0)-1)}>−</button><input type="number" min="0" value={cart[p.id]||0} onChange={e=>changeQty(p.id,e.target.value)}/><button onClick={()=>changeQty(p.id,(cart[p.id]||0)+1)}>+</button></div></div>}</div></article>)}</div>
+            <div className="product-grid">{filteredProducts.map(p=><article className="product-card" key={p.id}><div className="product-image">{images[p.image_path]?<img src={images[p.image_path]} alt={p.name}/>:<div className="image-placeholder"><Package size={34}/><span>Product image</span></div>}{isAdmin&&<span className="product-code">{p.code}</span>}</div><div className="product-info"><span className="category-tag">{p.category||"GENERAL"}</span><h3>{p.name}</h3>{p.description&&<p>{p.description}</p>}{isAdmin?<div className="product-actions"><button className="outline-btn" onClick={()=>openNewProduct(p)}><Pencil size={14}/> Edit</button><button className="danger-icon" onClick={()=>deleteProduct(p)} title="Remove"><Trash2 size={16}/></button></div>:<label className="select-product"><input type="checkbox" checked={!!cart[p.id]} onChange={()=>toggleProduct(p.id)}/><span>{cart[p.id]?"Selected":"Select item"}</span></label>}</div></article>)}</div>
             {!filteredProducts.length&&<div className="empty-state"><Package size={34}/><h3>No products found</h3><p>{isAdmin?"Add your first product to start the catalogue.":"Try another search or contact Admin."}</p></div>}
-            {!isAdmin&&<div className="request-composer"><div className="composer-top"><div><span className="eyebrow blue">YOUR REQUEST</span><h2>Selected items <span className="count-pill">{Object.keys(cart).length}</span></h2></div><div className="total-qty">{totalItems} <small>items</small></div></div><div className="selected-list">{Object.entries(cart).filter(([,q])=>q>0).map(([id,q])=>{const p=products.find(x=>x.id===id);return p?<div className="selected-row" key={id}><span>{p.name} <small>({p.code})</small></span><b>× {q}</b></div>:null})}{!Object.keys(cart).length&&<p className="muted">Choose products above to add them to your request.</p>}</div><label className="note-label">Additional note (optional)<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Add a note for the Admin team..." rows="2"/></label><button className="primary-btn" disabled={!totalItems||busy} onClick={submitRequest}><Send size={16}/>{busy?"Sending...":"Submit item request"}</button></div>}
+            {!isAdmin&&<div className="request-composer"><div className="composer-top"><div><span className="eyebrow blue">YOUR REQUEST</span><h2>Selected products <span className="count-pill">{Object.keys(cart).length}</span></h2></div><div className="total-qty">{totalItems} <small>products</small></div></div><div className="selected-list">{Object.keys(cart).map(id=>{const p=products.find(x=>x.id===id);return p?<div className="selected-row" key={id}><span>{p.name} <small>({p.code})</small></span><b>Selected</b></div>:null})}{!Object.keys(cart).length&&<p className="muted">Tick the products you need above.</p>}</div><label className="note-label">Additional note (optional)<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Add a note for the Admin team..." rows="2"/></label><button className="primary-btn" disabled={!totalItems||busy} onClick={submitRequest}><Send size={16}/>{busy?"Sending...":"Submit item request"}</button></div>}
           </section>}
 
-          {tab==="requests"&&isAdmin&&<section><div className="page-heading"><div><span className="eyebrow blue">EMPLOYEE ACTIVITY</span><h1>Item requests</h1><p>Review and manage requests submitted by employees.</p></div><div className="heading-badge">{pendingCount} pending</div></div><div className="filter-row">{["all","pending","approved","rejected","completed"].map(s=><button key={s} className={requestFilter===s?"filter-chip selected":"filter-chip"} onClick={()=>setRequestFilter(s)}>{s==="all"?"All requests":s[0].toUpperCase()+s.slice(1)}</button>)}</div><div className="content-card"><RequestTable requests={requests.filter(r=>requestFilter==="all"||r.status===requestFilter)} admin onStatus={updateRequestStatus}/></div></section>}
+          {tab==="requests"&&isAdmin&&<section><div className="page-heading"><div><span className="eyebrow blue">EMPLOYEE ACTIVITY</span><h1>Item requests</h1><p>Review and manage requests submitted by employees.</p></div><div className="heading-badge">{pendingCount} pending</div></div><div className="filter-row">{["all","pending","approved","rejected","completed"].map(s=><button key={s} className={requestFilter===s?"filter-chip selected":"filter-chip"} onClick={()=>setRequestFilter(s)}>{s==="all"?"All requests":s[0].toUpperCase()+s.slice(1)}</button>)}</div><div className="content-card"><RequestTable requests={requests.filter(r=>requestFilter==="all"||r.status===requestFilter)} admin onStatus={updateRequestStatus} onQuantity={updateLineQuantity}/></div></section>}
 
-          {tab==="myrequests"&&!isAdmin&&<section><div className="page-heading"><div><span className="eyebrow blue">REQUEST HISTORY</span><h1>My requests</h1><p>Track the status of your submitted item requests.</p></div><button className="outline-btn" onClick={()=>setTab("catalog")}><Plus size={16}/> New request</button></div><div className="history-list">{requests.map(r=><div className="history-card" key={r.id}><div className="history-head"><div><b>Request #{r.id.slice(0,8).toUpperCase()}</b><small>{fmtDate(r.created_at)}</small></div><Status status={r.status}/></div><div className="history-lines">{(r.item_request_lines||[]).map(line=><div key={line.id}><span>{line.product_name} <small>({line.product_code})</small></span><b>× {line.quantity}</b></div>)}</div>{r.note&&<p className="history-note">Note: {r.note}</p>}</div>)}{!requests.length&&<div className="empty-state"><ClipboardList size={34}/><h3>No requests yet</h3><p>Your submitted requests will appear here.</p><button className="primary-btn" onClick={()=>setTab("catalog")}>Browse products</button></div>}</div></section>}
+          {tab==="myrequests"&&!isAdmin&&<section><div className="page-heading"><div><span className="eyebrow blue">REQUEST HISTORY</span><h1>My requests</h1><p>Track the status of your submitted item requests.</p></div><button className="outline-btn" onClick={()=>setTab("catalog")}><Plus size={16}/> New request</button></div><div className="history-list">{requests.map(r=><div className="history-card" key={r.id}><div className="history-head"><div><b>Request #{r.id.slice(0,8).toUpperCase()}</b><small>{fmtDate(r.created_at)}</small></div><Status status={r.status}/></div><div className="history-lines">{(r.item_request_lines||[]).map(line=><div key={line.id}><span>{line.product_name} <small>({line.product_code})</small></span><b>Quantity decided by Admin</b></div>)}</div>{r.note&&<p className="history-note">Note: {r.note}</p>}</div>)}{!requests.length&&<div className="empty-state"><ClipboardList size={34}/><h3>No requests yet</h3><p>Your submitted requests will appear here.</p><button className="primary-btn" onClick={()=>setTab("catalog")}>Browse products</button></div>}</div></section>}
 
           {tab==="employees"&&isAdmin&&<section><div className="page-heading"><div><span className="eyebrow blue">TEAM ACCESS</span><h1>Employees</h1><p>Create and manage employee login accounts.</p></div><span className="heading-badge">{employees.length} accounts</span></div><div className="two-col"><div className="content-card"><div className="card-heading"><div><h3>Add employee account</h3><p>Give each employee a unique username and password.</p></div><UserRound size={20}/></div><form className="stack-form" onSubmit={createEmployee}><label>Employee full name<input value={employeeForm.full_name} onChange={e=>setEmployeeForm({...employeeForm,full_name:e.target.value})} placeholder="e.g. Kasun Perera" required/></label><label>Username<input value={employeeForm.username} onChange={e=>setEmployeeForm({...employeeForm,username:e.target.value.toLowerCase().replace(/\s/g,"")})} placeholder="e.g. kasun" minLength="3" required/><small>Use 3–32 letters, numbers, dots, underscores or hyphens.</small></label><label>Temporary password<input type="password" value={employeeForm.password} onChange={e=>setEmployeeForm({...employeeForm,password:e.target.value})} placeholder="At least 8 characters" minLength="8" required/></label><button className="primary-btn full" disabled={busy}><Plus size={16}/>{busy?"Creating...":"Create employee login"}</button></form></div><div className="content-card"><div className="card-heading"><div><h3>Employee accounts</h3><p>People with access to the request portal</p></div><Users size={20}/></div><div className="employee-list">{employees.map(emp=><div className="employee-row" key={emp.id}><div className="avatar pale">{emp.full_name.slice(0,1).toUpperCase()}</div><div><b>{emp.full_name}</b><small>@{emp.username}</small></div><span className="employee-state">Active</span></div>)}{!employees.length&&<p className="muted">No employee accounts created yet.</p>}</div></div></div></section>}
         </div>
@@ -276,13 +287,19 @@ function App() {
   );
 }
 
+function AdminQuantity({line,onSave}) {
+  const [qty,setQty] = useState(String(line.quantity || 1));
+  useEffect(()=>setQty(String(line.quantity || 1)),[line.quantity]);
+  return <span className="admin-quantity"><label>Required qty</label><input type="number" min="1" value={qty} onChange={e=>setQty(e.target.value)}/><button className="outline-btn" onClick={()=>onSave(line,qty)}>Save</button></span>;
+}
+
 function Stat({icon:Icon,label,value,tone}) { return <div className="stat-card"><div className={`stat-icon ${tone}`}><Icon size={20}/></div><div><small>{label}</small><strong>{value}</strong></div></div>; }
 function Status({status}) { const map={pending:["Pending","amber"],approved:["Approved","green"],rejected:["Rejected","red"],completed:["Completed","blue"]};const [label,tone]=map[status]||map.pending;return <span className={`status-pill ${tone}`}>{status==="pending"?<Clock3 size={13}/>:status==="rejected"?<XCircle size={13}/>:<CheckCircle2 size={13}/>}{label}</span>; }
 
-function RequestTable({requests,admin,onStatus}) {
+function RequestTable({requests,admin,onStatus,onQuantity}) {
   const [expanded,setExpanded]=useState({});
   if(!requests.length)return <div className="table-empty"><ClipboardList size={28}/><p>No requests to display.</p></div>;
-  return <div className="request-table-wrap"><table className="request-table"><thead><tr><th>REQUEST</th>{admin&&<th>EMPLOYEE</th>}<th>ITEMS</th><th>DATE</th><th>STATUS</th>{admin&&<th>ACTION</th>}</tr></thead><tbody>{requests.map(r=><React.Fragment key={r.id}><tr><td><button className="request-id" onClick={()=>setExpanded({...expanded,[r.id]:!expanded[r.id]})}><ChevronDown size={14} className={expanded[r.id]?"rotated":""}/>{r.id.slice(0,8).toUpperCase()}</button></td>{admin&&<td><b>{r.employee?.full_name||"Employee"}</b><small className="table-sub">@{r.employee?.username||"—"}</small></td>}<td>{(r.item_request_lines||[]).reduce((n,l)=>n+l.quantity,0)} units <small className="table-sub">{(r.item_request_lines||[]).length} products</small></td><td>{fmtDate(r.created_at)}</td><td><Status status={r.status}/></td>{admin&&<td><div className="action-row">{r.status==="pending"?<><button className="approve-btn" onClick={()=>onStatus(r,"approved")} title="Approve"><Check size={15}/></button><button className="reject-btn" onClick={()=>onStatus(r,"rejected")} title="Reject"><X size={15}/></button></>:r.status==="approved"?<button className="complete-btn" onClick={()=>onStatus(r,"completed")}>Complete</button>:<span className="muted small">—</span>}</div></td>}</tr>{expanded[r.id]&&<tr className="expanded-row"><td colSpan={admin?6:4}><div className="expanded-content"><b>Requested products</b>{(r.item_request_lines||[]).map(l=><div key={l.id}><span>{l.product_name} <small>({l.product_code})</small></span><b>× {l.quantity}</b></div>)}{r.note&&<p>Employee note: {r.note}</p>}</div></td></tr>}</React.Fragment>)}</tbody></table></div>;
+  return <div className="request-table-wrap"><table className="request-table"><thead><tr><th>REQUEST</th>{admin&&<th>EMPLOYEE</th>}<th>ITEMS</th><th>DATE</th><th>STATUS</th>{admin&&<th>ACTION</th>}</tr></thead><tbody>{requests.map(r=><React.Fragment key={r.id}><tr><td><button className="request-id" onClick={()=>setExpanded({...expanded,[r.id]:!expanded[r.id]})}><ChevronDown size={14} className={expanded[r.id]?"rotated":""}/>{r.id.slice(0,8).toUpperCase()}</button></td>{admin&&<td><b>{r.employee?.full_name||"Employee"}</b><small className="table-sub">@{r.employee?.username||"—"}</small></td>}<td>{(r.item_request_lines||[]).reduce((n,l)=>n+l.quantity,0)} units <small className="table-sub">{(r.item_request_lines||[]).length} products</small></td><td>{fmtDate(r.created_at)}</td><td><Status status={r.status}/></td>{admin&&<td><div className="action-row">{r.status==="pending"?<><button className="approve-btn" onClick={()=>onStatus(r,"approved")} title="Approve"><Check size={15}/></button><button className="reject-btn" onClick={()=>onStatus(r,"rejected")} title="Reject"><X size={15}/></button></>:r.status==="approved"?<button className="complete-btn" onClick={()=>onStatus(r,"completed")}>Complete</button>:<span className="muted small">—</span>}</div></td>}</tr>{expanded[r.id]&&<tr className="expanded-row"><td colSpan={admin?6:4}><div className="expanded-content"><b>Requested products</b>{(r.item_request_lines||[]).map(l=><div key={l.id}><span>{l.product_name} <small>({l.product_code})</small></span>{admin?<AdminQuantity line={l} onSave={onQuantity}/>:<b>Qty set by Admin</b>}</div>)}{r.note&&<p>Employee note: {r.note}</p>}</div></td></tr>}</React.Fragment>)}</tbody></table></div>;
 }
 
 export default App;
