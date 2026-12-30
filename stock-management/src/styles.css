@@ -25,7 +25,7 @@
 /* Availability labels on requested items */
 .requested-product-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .availability-check{display:inline-flex;align-items:center;gap:7px;border:1px solid #bfe8d2;background:#effaf4;color:#238454;border-radius:7px;padding:7px 10px;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer}
-.availability-check:has(input:not(:checked)){border-color:#f1caca;background:#fff0f0;color:#c34e4e}
+.availability-check.unavailable,.availability-check:has(input:not(:checked)){border-color:#f1caca;background:#fff0f0;color:#c34e4e}
 .availability-check input{width:15px;height:15px;margin:0;accent-color:#238454;cursor:pointer}
 .not-available-text{color:#c34e4e!important;font-weight:800}
 @media(max-width:560px){.requested-product-controls{margin-left:70px;align-items:flex-start}.requested-product-controls .admin-quantity{margin-left:0}}
