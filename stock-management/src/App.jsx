@@ -198,28 +198,33 @@ function App() {
 
   async function updateLineAvailability(line, available) {
     const availability_status = available ? "available" : "not_available";
-    const { data, error } = await supabase
-      .from("item_request_lines")
-      .update({ availability_status })
-      .eq("id", line.id)
-      .select("id, availability_status")
-      .maybeSingle();
+    const previousStatus = line.availability_status || "available";
 
-    if (error) {
-      notify("Could not update product status: " + error.message);
-      return;
-    }
-    if (!data) {
-      notify("Status was not saved. Please check Admin permissions.");
-      return;
-    }
-
+    // Update the visible checkbox immediately so it responds to the click.
     setRequests(current => current.map(request => ({
       ...request,
       item_request_lines: (request.item_request_lines || []).map(item =>
-        item.id === line.id ? { ...item, availability_status: data.availability_status } : item
+        item.id === line.id ? { ...item, availability_status } : item
       )
     })));
+
+    const { error } = await supabase
+      .from("item_request_lines")
+      .update({ availability_status })
+      .eq("id", line.id);
+
+    if (error) {
+      // Restore the previous value if the database rejects the change.
+      setRequests(current => current.map(request => ({
+        ...request,
+        item_request_lines: (request.item_request_lines || []).map(item =>
+          item.id === line.id ? { ...item, availability_status: previousStatus } : item
+        )
+      })));
+      notify("Could not save product status: " + error.message);
+      return;
+    }
+
     notify(available ? "Product marked available." : "Product marked Not Available.");
   }
 
