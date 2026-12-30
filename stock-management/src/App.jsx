@@ -223,20 +223,22 @@ function App() {
       )
     })));
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("item_request_lines")
       .update({ availability_status })
-      .eq("id", line.id);
+      .eq("id", line.id)
+      .select("id, availability_status")
+      .maybeSingle();
 
-    if (error) {
-      // Restore the previous value if the database rejects the change.
+    if (error || !data) {
+      // Restore the previous value if the database rejects or blocks the change.
       setRequests(current => current.map(request => ({
         ...request,
         item_request_lines: (request.item_request_lines || []).map(item =>
           item.id === line.id ? { ...item, availability_status: previousStatus } : item
         )
       })));
-      notify("Could not save product status: " + error.message);
+      notify(error ? "Could not save product status: " + error.message : "Status was not saved. Please check Admin permissions.");
       return;
     }
 
