@@ -198,9 +198,29 @@ function App() {
 
   async function updateLineAvailability(line, available) {
     const availability_status = available ? "available" : "not_available";
-    const { error } = await supabase.from("item_request_lines").update({ availability_status }).eq("id", line.id);
-    if (error) notify(error.message);
-    else { notify(available ? "Product marked available." : "Product marked Not Available."); await loadData(); }
+    const { data, error } = await supabase
+      .from("item_request_lines")
+      .update({ availability_status })
+      .eq("id", line.id)
+      .select("id, availability_status")
+      .maybeSingle();
+
+    if (error) {
+      notify("Could not update product status: " + error.message);
+      return;
+    }
+    if (!data) {
+      notify("Status was not saved. Please check Admin permissions.");
+      return;
+    }
+
+    setRequests(current => current.map(request => ({
+      ...request,
+      item_request_lines: (request.item_request_lines || []).map(item =>
+        item.id === line.id ? { ...item, availability_status: data.availability_status } : item
+      )
+    })));
+    notify(available ? "Product marked available." : "Product marked Not Available.");
   }
 
   async function updateRequestStatus(request, status) {
