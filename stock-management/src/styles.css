@@ -29,3 +29,9 @@
 .availability-check input{width:15px;height:15px;margin:0;accent-color:#238454;cursor:pointer}
 .not-available-text{color:#c34e4e!important;font-weight:800}
 @media(max-width:560px){.requested-product-controls{margin-left:70px;align-items:flex-start}.requested-product-controls .admin-quantity{margin-left:0}}
+
+/* Employee request availability status */
+.employee-request-line{align-items:center;gap:12px}
+.employee-request-product{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.not-available-badge{display:inline-flex;background:#ffeded;color:#c03939;border:1px solid #f2caca;border-radius:5px;padding:4px 7px;font-size:9px;font-weight:800;letter-spacing:.2px}
+.employee-request-line>b{font-size:10px;color:#c03939;white-space:nowrap}
