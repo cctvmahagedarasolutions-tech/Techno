@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured } from './supabase';
 import {
   Activity, AlertTriangle, Archive, ArrowDownToLine, Bell, Building2,
   CalendarDays, CheckCircle2, ChevronRight, ClipboardList, FileImage,
-  FilePlus2, FileText, LayoutDashboard, LogOut, Menu, Package, Plus,
+  FilePlus2, FileText, Folder, LayoutDashboard, LogOut, Menu, Package, Plus,
   Search, ShieldCheck, Upload, X
 } from 'lucide-react';
 
@@ -229,7 +229,7 @@ function App() {
         {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={16}/></button></div>}
         {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} records={records} invoiceFiles={invoiceFiles} onNew={() => setPage('new')} onNewInvoice={() => setPage('new-invoice')} onOpen={openRecord} onAll={() => setPage('records')} onInvoices={() => setPage('invoices')}/>}
         {page === 'records' && <Records records={filtered} search={search} setSearch={setSearch} onNew={() => setPage('new')} onOpen={openRecord}/>}
-        {page === 'invoices' && <InvoiceRecords invoices={invoiceFiles} onPreview={previewAttachment} onAdd={() => setPage('new-invoice')}/>}
+        {page === 'invoices' && <InvoiceRecords invoices={invoiceFiles} onPreview={previewAttachment} onAdd={(supplierName) => { if (supplierName) setInvoiceForm(old => ({...old, party_type:'supplier', party_name:supplierName})); else setInvoiceForm({ invoice_number:'', invoice_date:today, party_type:'customer', party_name:'', amount:'', notes:'' }); setPage('new-invoice'); }}/>} 
         {page === 'new-invoice' && <NewInvoice form={invoiceForm} setForm={setInvoiceForm} file={invoiceFile} setFile={setInvoiceFile} onSubmit={createInvoice} busy={busy} onCancel={() => setPage('invoices')}/>}
         {page === 'new' && <NewRecord form={form} setForm={setForm} files={files} setFiles={setFiles} onSubmit={createRecord} busy={busy} onCancel={() => setPage('records')}/>}
         {page === 'detail' && selected && <Detail record={selected} files={attachments} onPreview={previewAttachment} onAddFiles={addHistoryFiles} busy={busy} onGenerateCertificate={generateWarrantyCertificate} onBack={() => setPage('records')}/>}
@@ -265,13 +265,38 @@ function Stat({icon,label,value,tone}) { return <div className="stat-card"><div 
 
 
 function InvoiceRecords({invoices,onPreview,onAdd}) {
-  return <><div className="page-heading"><div><span className="eyebrow">INVOICE REGISTER</span><h1>Invoice Records</h1><p>Invoices are saved independently from Warranty Bills.</p></div><button className="btn primary" onClick={onAdd}><Plus size={17}/> Add Invoice</button></div>
-    <section className="panel"><div className="panel-head"><div><h3>All invoices</h3><p>Customer and supplier invoices</p></div><span className="result-count">{invoices.length} records</span></div>
-    {!invoices.length ? <div className="empty"><FileText size={30}/><b>No invoices yet</b><span>Add a normal invoice separately from Warranty Bills.</span></div> :
-    <div className="table-wrap"><table><thead><tr><th>INVOICE NO.</th><th>DATE</th><th>CUSTOMER / SUPPLIER</th><th>AMOUNT (LKR)</th><th>DOCUMENT</th><th></th></tr></thead><tbody>{invoices.map(inv=><tr key={inv.id}><td><b>{inv.invoice_number}</b></td><td>{inv.invoice_date}</td><td><b>{inv.party_name}</b><small>{inv.party_type === 'supplier' ? 'Supplier' : 'Customer'}</small></td><td>{Number(inv.amount).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>{inv.file_name || '—'}</td><td><button className="icon-btn" title="Preview invoice" onClick={()=>onPreview(inv)} disabled={!inv.storage_path}><ArrowDownToLine size={17}/></button></td></tr>)}</tbody></table></div>}</section>
+  const [selectedSupplier, setSelectedSupplier] = useState(null);
+  const suppliers = useMemo(() => {
+    const groups = new Map();
+    invoices.filter(inv => inv.party_type === 'supplier').forEach(inv => {
+      const name = String(inv.party_name || 'Unnamed supplier').trim() || 'Unnamed supplier';
+      const key = name.toLocaleLowerCase();
+      if (!groups.has(key)) groups.set(key, { name, invoices: [] });
+      groups.get(key).invoices.push(inv);
+    });
+    return Array.from(groups.values()).sort((a,b) => a.name.localeCompare(b.name));
+  }, [invoices]);
+  const customerInvoices = invoices.filter(inv => inv.party_type !== 'supplier');
+  const visibleInvoices = selectedSupplier
+    ? invoices.filter(inv => inv.party_type === 'supplier' && String(inv.party_name || '').trim().toLocaleLowerCase() === selectedSupplier.toLocaleLowerCase())
+    : customerInvoices;
+  const invoiceTable = (rows) => <div className="table-wrap"><table><thead><tr><th>INVOICE NO.</th><th>DATE</th><th>CUSTOMER / SUPPLIER</th><th>AMOUNT (LKR)</th><th>DOCUMENT</th><th></th></tr></thead><tbody>{rows.map(inv=><tr key={inv.id}><td><b>{inv.invoice_number}</b></td><td>{inv.invoice_date}</td><td><b>{inv.party_name}</b><small>{inv.party_type === 'supplier' ? 'Supplier' : 'Customer'}</small></td><td>{Number(inv.amount).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>{inv.file_name || '—'}</td><td><button className="icon-btn" title="Preview invoice" onClick={()=>onPreview(inv)} disabled={!inv.storage_path}><ArrowDownToLine size={17}/></button></td></tr>)}</tbody></table></div>;
+  return <><div className="page-heading"><div><span className="eyebrow">INVOICE REGISTER</span><h1>Invoice Records</h1><p>Normal invoices are organized separately from Warranty Bills.</p></div><button className="btn primary" onClick={()=>onAdd()}><Plus size={17}/> Add Invoice</button></div>
+    {selectedSupplier ? <>
+      <div className="toolbar"><button className="btn secondary" onClick={()=>setSelectedSupplier(null)}><ArrowLeft size={16}/> All Supplier Folders</button><span className="result-count">{visibleInvoices.length} invoices</span></div>
+      <section className="panel"><div className="panel-head"><div><h3>{selectedSupplier}</h3><p>Supplier invoice folder</p></div><button className="btn primary small" onClick={()=>onAdd(selectedSupplier)}><Plus size={15}/> Add Invoice to Folder</button></div>
+        {visibleInvoices.length ? invoiceTable(visibleInvoices) : <div className="empty"><FileText size={30}/><b>No invoices in this folder</b><span>Add a supplier invoice to this folder.</span></div>}
+      </section>
+    </> : <>
+      <section className="panel"><div className="panel-head"><div><h3>Supplier folders</h3><p>Each supplier has a separate folder. New supplier names create folders automatically.</p></div><span className="result-count">{suppliers.length} folders</span></div>
+        {suppliers.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:14,padding:'4px 0 8px'}}>{suppliers.map(supplier=><button key={supplier.name.toLocaleLowerCase()} className="stat-card" onClick={()=>setSelectedSupplier(supplier.name)} style={{textAlign:'left',cursor:'pointer',border:'1px solid #dce6ef',width:'100%'}}><div className="stat-icon blue"><Folder/></div><div style={{minWidth:0}}><span style={{display:'block',overflowWrap:'anywhere'}}>{supplier.name}</span><strong>{supplier.invoices.length}</strong><small>Invoices</small></div><ChevronRight style={{marginLeft:'auto'}}/></button>)}</div> : <div className="empty"><Folder size={30}/><b>No supplier folders yet</b><span>Choose Supplier when adding an invoice. Its folder will appear here automatically.</span></div>}
+      </section>
+      <section className="panel"><div className="panel-head"><div><h3>Customer invoices</h3><p>Normal invoices added for customers</p></div><span className="result-count">{customerInvoices.length} records</span></div>
+        {customerInvoices.length ? invoiceTable(customerInvoices) : <div className="empty compact"><FileText size={25}/><b>No customer invoices</b></div>}
+      </section>
+    </>}
   </>;
 }
-
 function NewInvoice({form,setForm,file,setFile,onSubmit,busy,onCancel}) {
   const change=(key,value)=>setForm(old=>({...old,[key]:value}));
   return <><div className="page-heading"><div><span className="eyebrow">NEW INVOICE</span><h1>Add Invoice</h1><p>This invoice is stored separately from Warranty Bills.</p></div><button className="btn secondary" onClick={onCancel}>Cancel</button></div>
