@@ -28,6 +28,8 @@ function App() {
   const [records, setRecords] = useState([]);
   const [attachments, setAttachments] = useState([]);
   const [invoiceFiles, setInvoiceFiles] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [supplierForm, setSupplierForm] = useState({ name: '', phone: '', address: '' });
   const [invoiceForm, setInvoiceForm] = useState({ invoice_number: '', invoice_date: today, party_type: 'supplier', party_name: '', amount: '', notes: '' });
   const [invoiceFile, setInvoiceFile] = useState(null);
   const [search, setSearch] = useState('');
@@ -60,7 +62,7 @@ function App() {
   }, [session]);
 
   useEffect(() => {
-    if (admin) { loadData(); loadInvoiceFiles(); }
+    if (admin) { loadData(); loadInvoiceFiles(); loadSuppliers(); }
   }, [admin]);
 
   useEffect(() => {
@@ -76,6 +78,25 @@ function App() {
   async function loadInvoiceFiles() {
     const { data, error } = await supabase.from('invoice_records').select('*').order('created_at', { ascending: false });
     if (error) setNotice(error.message); else setInvoiceFiles(data || []);
+  }
+
+  async function loadSuppliers() {
+    const { data, error } = await supabase.from('counterparties').select('id, name, phone, address').eq('party_type', 'supplier').order('name');
+    if (error) setNotice(error.message); else setSuppliers(data || []);
+  }
+
+  async function createSupplier(e) {
+    e.preventDefault(); setBusy(true); setNotice('');
+    try {
+      const name = supplierForm.name.trim();
+      if (!name) throw new Error('Please enter the company name.');
+      const existing = suppliers.find(s => s.name.trim().toLowerCase() === name.toLowerCase());
+      if (existing) throw new Error('This supplier already has a folder.');
+      const { error } = await supabase.from('counterparties').insert({ party_type: 'supplier', name, phone: supplierForm.phone.trim() || null, address: supplierForm.address.trim() || null });
+      if (error) throw error;
+      await loadSuppliers(); setSupplierForm({ name: '', phone: '', address: '' }); setPage('invoices'); setNotice('Supplier folder created successfully.');
+    } catch (err) { setNotice(err.message || 'Could not create supplier.'); }
+    finally { setBusy(false); }
   }
 
   async function createInvoice(e) {
@@ -229,7 +250,8 @@ function App() {
         {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice('')}><X size={16}/></button></div>}
         {page === 'dashboard' && <Dashboard active={active} expired={expired} expiring={expiring} records={records} invoiceFiles={invoiceFiles} onNew={() => setPage('new')} onNewInvoice={() => setPage('new-invoice')} onOpen={openRecord} onAll={() => setPage('records')} onInvoices={() => setPage('invoices')}/>}
         {page === 'records' && <Records records={filtered} search={search} setSearch={setSearch} onNew={() => setPage('new')} onOpen={openRecord}/>}
-        {page === 'invoices' && <InvoiceRecords invoices={invoiceFiles} onPreview={previewAttachment} onAdd={(supplierName) => { setInvoiceForm({ invoice_number:'', invoice_date:today, party_type:'supplier', party_name:supplierName || '', amount:'', notes:'' }); setPage('new-invoice'); }}/>} 
+        {page === 'invoices' && <InvoiceRecords invoices={invoiceFiles} suppliers={suppliers} onPreview={previewAttachment} onAddSupplier={() => { setSupplierForm({ name:'', phone:'', address:'' }); setPage('new-supplier'); }} onAdd={(supplierName) => { setInvoiceForm({ invoice_number:'', invoice_date:today, party_type:'supplier', party_name:supplierName || '', amount:'', notes:'' }); setPage('new-invoice'); }}/>} 
+        {page === 'new-supplier' && <NewSupplier form={supplierForm} setForm={setSupplierForm} onSubmit={createSupplier} busy={busy} onCancel={() => setPage('invoices')}/>} 
         {page === 'new-invoice' && <NewInvoice form={invoiceForm} setForm={setInvoiceForm} file={invoiceFile} setFile={setInvoiceFile} onSubmit={createInvoice} busy={busy} onCancel={() => setPage('invoices')}/>}
         {page === 'new' && <NewRecord form={form} setForm={setForm} files={files} setFiles={setFiles} onSubmit={createRecord} busy={busy} onCancel={() => setPage('records')}/>}
         {page === 'detail' && selected && <Detail record={selected} files={attachments} onPreview={previewAttachment} onAddFiles={addHistoryFiles} busy={busy} onGenerateCertificate={generateWarrantyCertificate} onBack={() => setPage('records')}/>}
@@ -239,7 +261,7 @@ function App() {
   </div>;
 }
 
-function pageLabel(p) { return ({dashboard:'Dashboard',records:'Warranty records',invoices:'Invoice records',new:'New warranty bill', 'new-invoice':'Add invoice',history:'Document history'})[p] || p; }
+function pageLabel(p) { return ({dashboard:'Dashboard',records:'Warranty records',invoices:'Invoice records',new:'New warranty bill', 'new-invoice':'Add invoice', 'new-supplier':'Add supplier',history:'Document history'})[p] || p; }
 function NavItem({icon,label,active,onClick,count}) { return <button className={'nav-item '+(active?'active':'')} onClick={onClick}>{icon}<span>{label}</span>{count > 0 && <i>{count}</i>}</button>; }
 
 function Login({email,setEmail,password,setPassword,onSubmit,error,busy}) {
@@ -264,37 +286,53 @@ function Dashboard({active,expired,expiring,records,onNew,onNewInvoice,onOpen,on
 function Stat({icon,label,value,tone}) { return <div className="stat-card"><div className={'stat-icon '+tone}>{icon}</div><div><span>{label}</span><strong>{value}</strong></div></div>; }
 
 
-function InvoiceRecords({invoices,onPreview,onAdd}) {
+function InvoiceRecords({invoices,suppliers,onPreview,onAdd,onAddSupplier}) {
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const suppliers = useMemo(() => {
     const groups = new Map();
+    (suppliers || []).forEach(s => groups.set(String(s.name || '').trim().toLocaleLowerCase(), { name: s.name, phone: s.phone, address: s.address, invoices: [] }));
     invoices.forEach(inv => {
       const name = String(inv.party_name || 'Unnamed supplier').trim() || 'Unnamed supplier';
       const key = name.toLocaleLowerCase();
-      if (!groups.has(key)) groups.set(key, { name, invoices: [] });
+      if (!groups.has(key)) groups.set(key, { name, phone: '', address: '', invoices: [] });
       groups.get(key).invoices.push(inv);
     });
     return Array.from(groups.values()).sort((a,b) => a.name.localeCompare(b.name));
-  }, [invoices]);
+  }, [invoices, suppliers]);
   const customerInvoices = [];
   const visibleInvoices = selectedSupplier
     ? invoices.filter(inv => String(inv.party_name || '').trim().toLocaleLowerCase() === selectedSupplier.toLocaleLowerCase())
     : customerInvoices;
   const invoiceTable = (rows) => <div className="table-wrap"><table><thead><tr><th>INVOICE NO.</th><th>DATE</th><th>SUPPLIER</th><th>AMOUNT (LKR)</th><th>DOCUMENT</th><th></th></tr></thead><tbody>{rows.map(inv=><tr key={inv.id}><td><b>{inv.invoice_number}</b></td><td>{inv.invoice_date}</td><td><b>{inv.party_name}</b></td><td>{Number(inv.amount).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>{inv.file_name || '—'}</td><td><button className="icon-btn" title="Preview invoice" onClick={()=>onPreview(inv)} disabled={!inv.storage_path}><ArrowDownToLine size={17}/></button></td></tr>)}</tbody></table></div>;
-  return <><div className="page-heading"><div><span className="eyebrow">INVOICE REGISTER</span><h1>Invoice Records</h1><p>Normal invoices are organized separately from Warranty Bills.</p></div><button className="btn primary" onClick={()=>onAdd()}><Plus size={17}/> Add Invoice</button></div>
+  return <><div className="page-heading"><div><span className="eyebrow">INVOICE REGISTER</span><h1>Invoice Records</h1><p>Normal invoices are organized separately from Warranty Bills.</p></div><button className="btn primary" onClick={onAddSupplier}><Plus size={17}/> Add Supplier</button></div>
     {selectedSupplier ? <>
       <div className="toolbar"><button className="btn secondary" onClick={()=>setSelectedSupplier(null)}><ArrowLeft size={16}/> All Supplier Folders</button><span className="result-count">{visibleInvoices.length} invoices</span></div>
       <section className="panel"><div className="panel-head"><div><h3>{selectedSupplier}</h3><p>Supplier invoice folder</p></div><button className="btn primary small" onClick={()=>onAdd(selectedSupplier)}><Plus size={15}/> Add Invoice to Folder</button></div>
         {visibleInvoices.length ? invoiceTable(visibleInvoices) : <div className="empty"><FileText size={30}/><b>No invoices in this folder</b><span>Add a supplier invoice to this folder.</span></div>}
       </section>
     </> : <>
-      <section className="panel"><div className="panel-head"><div><h3>Supplier folders</h3><p>Each supplier has a separate folder. New supplier names create folders automatically.</p></div><span className="result-count">{suppliers.length} folders</span></div>
-        {suppliers.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:14,padding:'4px 0 8px'}}>{suppliers.map(supplier=><button key={supplier.name.toLocaleLowerCase()} className="stat-card" onClick={()=>setSelectedSupplier(supplier.name)} style={{textAlign:'left',cursor:'pointer',border:'1px solid #dce6ef',width:'100%'}}><div className="stat-icon blue"><Folder/></div><div style={{minWidth:0}}><span style={{display:'block',overflowWrap:'anywhere'}}>{supplier.name}</span><strong>{supplier.invoices.length}</strong><small>Invoices</small></div><ChevronRight style={{marginLeft:'auto'}}/></button>)}</div> : <div className="empty"><Folder size={30}/><b>No supplier folders yet</b><span>Add an invoice and enter the supplier name. Its folder will appear here automatically.</span></div>}
+      <section className="panel"><div className="panel-head"><div><h3>Supplier folders</h3><p>Each supplier has a separate folder. Add a supplier before adding its invoices.</p></div><span className="result-count">{suppliers.length} folders</span></div>
+        {suppliers.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:14,padding:'4px 0 8px'}}>{suppliers.map(supplier=><button key={supplier.name.toLocaleLowerCase()} className="stat-card" onClick={()=>setSelectedSupplier(supplier.name)} style={{textAlign:'left',cursor:'pointer',border:'1px solid #dce6ef',width:'100%'}}><div className="stat-icon blue"><Folder/></div><div style={{minWidth:0}}><span style={{display:'block',overflowWrap:'anywhere'}}>{supplier.name}</span><strong>{supplier.invoices.length}</strong><small>Invoices</small></div><ChevronRight style={{marginLeft:'auto'}}/></button>)}</div> : <div className="empty"><Folder size={30}/><b>No supplier folders yet</b><span>Select Add Supplier to create the first supplier folder.</span></div>}
       </section>
       
     </>}
   </>;
 }
+
+function NewSupplier({form,setForm,onSubmit,busy,onCancel}) {
+  const change=(key,value)=>setForm(old=>({...old,[key]:value}));
+  return <><div className="page-heading"><div><span className="eyebrow">SUPPLIER REGISTER</span><h1>Add Supplier</h1><p>Create a supplier folder before adding invoices.</p></div><button className="btn secondary" onClick={onCancel}>Cancel</button></div>
+    <form className="panel form-panel" onSubmit={onSubmit}>
+      <div className="form-section"><h3>Supplier details</h3><div className="form-grid">
+        <Field label="Company Name" required value={form.name} onChange={v=>change('name',v)}/>
+        <Field label="Telephone Number" value={form.phone} onChange={v=>change('phone',v)}/>
+        <Field label="Address" value={form.address} onChange={v=>change('address',v)}/>
+      </div></div>
+      <div className="form-actions"><button type="button" className="btn secondary" onClick={onCancel}>Cancel</button><button className="btn primary" disabled={busy}><CheckCircle2 size={17}/>{busy?'Saving…':'Save Supplier'}</button></div>
+    </form>
+  </>;
+}
+
 function NewInvoice({form,setForm,file,setFile,onSubmit,busy,onCancel}) {
   const change=(key,value)=>setForm(old=>({...old,[key]:value}));
   return <><div className="page-heading"><div><span className="eyebrow">NEW INVOICE</span><h1>Add Invoice</h1><p>This invoice is stored separately from Warranty Bills.</p></div><button className="btn secondary" onClick={onCancel}>Cancel</button></div>
