@@ -28,7 +28,7 @@ function App() {
   const [records, setRecords] = useState([]);
   const [attachments, setAttachments] = useState([]);
   const [invoiceFiles, setInvoiceFiles] = useState([]);
-  const [invoiceForm, setInvoiceForm] = useState({ invoice_number: '', invoice_date: today, party_type: 'customer', party_name: '', amount: '', notes: '' });
+  const [invoiceForm, setInvoiceForm] = useState({ invoice_number: '', invoice_date: today, party_type: 'supplier', party_name: '', amount: '', notes: '' });
   const [invoiceFile, setInvoiceFile] = useState(null);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
