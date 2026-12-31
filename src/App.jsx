@@ -2,7 +2,7 @@ import React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabase';
 import {
-  Activity, AlertTriangle, Archive, ArrowDownToLine, Bell, Building2,
+  Activity, AlertTriangle, Archive, ArrowDownToLine, ArrowLeft, Bell, Building2,
   CalendarDays, CheckCircle2, ChevronRight, ClipboardList, FileImage,
   FilePlus2, FileText, Folder, LayoutDashboard, LogOut, Menu, Package, Plus,
   Search, ShieldCheck, Upload, X
