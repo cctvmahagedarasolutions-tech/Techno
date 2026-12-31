@@ -288,7 +288,7 @@ function Stat({icon,label,value,tone}) { return <div className="stat-card"><div 
 
 function InvoiceRecords({invoices,suppliers,onPreview,onAdd,onAddSupplier}) {
   const [selectedSupplier, setSelectedSupplier] = useState(null);
-  const suppliers = useMemo(() => {
+  const supplierGroups = useMemo(() => {
     const groups = new Map();
     (suppliers || []).forEach(s => groups.set(String(s.name || '').trim().toLocaleLowerCase(), { name: s.name, phone: s.phone, address: s.address, invoices: [] }));
     invoices.forEach(inv => {
@@ -312,7 +312,7 @@ function InvoiceRecords({invoices,suppliers,onPreview,onAdd,onAddSupplier}) {
       </section>
     </> : <>
       <section className="panel"><div className="panel-head"><div><h3>Supplier folders</h3><p>Each supplier has a separate folder. Add a supplier before adding its invoices.</p></div><span className="result-count">{suppliers.length} folders</span></div>
-        {suppliers.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:14,padding:'4px 0 8px'}}>{suppliers.map(supplier=><button key={supplier.name.toLocaleLowerCase()} className="stat-card" onClick={()=>setSelectedSupplier(supplier.name)} style={{textAlign:'left',cursor:'pointer',border:'1px solid #dce6ef',width:'100%'}}><div className="stat-icon blue"><Folder/></div><div style={{minWidth:0}}><span style={{display:'block',overflowWrap:'anywhere'}}>{supplier.name}</span><strong>{supplier.invoices.length}</strong><small>Invoices</small></div><ChevronRight style={{marginLeft:'auto'}}/></button>)}</div> : <div className="empty"><Folder size={30}/><b>No supplier folders yet</b><span>Select Add Supplier to create the first supplier folder.</span></div>}
+        {supplierGroups.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:14,padding:'4px 0 8px'}}>{supplierGroups.map(supplier=><button key={supplier.name.toLocaleLowerCase()} className="stat-card" onClick={()=>setSelectedSupplier(supplier.name)} style={{textAlign:'left',cursor:'pointer',border:'1px solid #dce6ef',width:'100%'}}><div className="stat-icon blue"><Folder/></div><div style={{minWidth:0}}><span style={{display:'block',overflowWrap:'anywhere'}}>{supplier.name}</span><strong>{supplier.invoices.length}</strong><small>Invoices</small></div><ChevronRight style={{marginLeft:'auto'}}/></button>)}</div> : <div className="empty"><Folder size={30}/><b>No supplier folders yet</b><span>Select Add Supplier to create the first supplier folder.</span></div>}
       </section>
       
     </>}
